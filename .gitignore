@@ -1,0 +1,20 @@
+# clasp credentials and local project link
+.clasprc.json
+.clasp.json
+
+# secrets
+.env
+.env.*
+*.pem
+credentials.json
+client_secret*.json
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.log
+
+# Node
+node_modules/

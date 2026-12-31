@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <base target="_top" />
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title><?= appName ?></title>
+    <?!= include('Styles'); ?>
+  </head>
+  <body>
+    <div class="app-shell">
+      <aside class="sidebar" id="sidebar">
+        <div class="brand">
+          <div class="brand-mark">L</div>
+          <div>
+            <strong><?= appName ?></strong>
+            <span>Google Edition</span>
+          </div>
+        </div>
+        <nav class="nav">
+          <button class="nav-item active" data-view="dashboard">Dashboard</button>
+          <button class="nav-item" data-view="tasks">Tasks</button>
+          <button class="nav-item" data-view="habits">Habits</button>
+          <button class="nav-item" data-view="expenses">Expenses</button>
+          <button class="nav-item" data-view="journal">Journal</button>
+          <button class="nav-item" data-view="ai">AI Assistant</button>
+        </nav>
+        <div class="sidebar-footer">
+          <span>v<?= version ?></span>
+        </div>
+      </aside>
+
+      <div class="main">
+        <header class="topbar">
+          <button class="icon-button" id="menuButton" aria-label="Toggle menu">☰</button>
+          <div>
+            <h1 id="pageTitle">Dashboard</h1>
+            <p id="pageSubtitle">Your life, your system.</p>
+          </div>
+          <div class="topbar-actions">
+            <button class="ghost-button" id="refreshButton">Refresh</button>
+          </div>
+        </header>
+
+        <div id="banner" class="banner hidden"></div>
+        <div id="loading" class="loading hidden">Loading LifeOS...</div>
+
+        <main class="content">
+          <section class="view active" id="view-dashboard">
+            <div class="filters card">
+              <label>
+                Start
+                <input type="date" id="filterStart" />
+              </label>
+              <label>
+                End
+                <input type="date" id="filterEnd" />
+              </label>
+              <button class="primary-button" id="applyFilters">Apply</button>
+            </div>
+
+            <div class="stats-grid" id="statsGrid"></div>
+
+            <div class="two-col">
+              <article class="card">
+                <h2>Tasks</h2>
+                <div id="taskChart" class="chart"></div>
+              </article>
+              <article class="card">
+                <h2>This month</h2>
+                <div id="financeChart" class="chart"></div>
+              </article>
+            </div>
+
+            <div class="two-col">
+              <article class="card">
+                <h2>Upcoming deadlines</h2>
+                <div id="upcomingList" class="stack"></div>
+              </article>
+              <article class="card">
+                <h2>Recent activity</h2>
+                <div id="activityList" class="stack"></div>
+              </article>
+            </div>
+          </section>
+
+          <section class="view" id="view-tasks"><?!= include('modules/Tasks'); ?></section>
+          <section class="view" id="view-habits"><?!= include('modules/Habits'); ?></section>
+          <section class="view" id="view-expenses"><?!= include('modules/Expenses'); ?></section>
+          <section class="view" id="view-journal"><?!= include('modules/Journal'); ?></section>
+          <section class="view" id="view-ai"><?!= include('modules/AI'); ?></section>
+        </main>
+      </div>
+    </div>
+
+    <div id="toast" class="toast hidden"></div>
+    <?!= include('Scripts'); ?>
+  </body>
+</html>

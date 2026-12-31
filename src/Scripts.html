@@ -1,0 +1,233 @@
+<script>
+  const state = {
+    view: 'dashboard',
+    dashboard: null
+  };
+
+  const titles = {
+    dashboard: ['Dashboard', 'Your life, your system.'],
+    tasks: ['Tasks', 'Plan and finish what matters.'],
+    habits: ['Habits', 'Track consistency over time.'],
+    expenses: ['Expenses', 'See where your money goes.'],
+    journal: ['Journal', 'Reflect on the day.'],
+    ai: ['AI Assistant', 'Ask LifeOS about your real data.']
+  };
+
+  document.addEventListener('DOMContentLoaded', () => {
+    bindUi();
+    setDefaultFilters();
+    bootstrap();
+  });
+
+  function bindUi() {
+    document.querySelectorAll('.nav-item').forEach((button) => {
+      button.addEventListener('click', () => showView(button.dataset.view));
+    });
+    document.getElementById('menuButton').addEventListener('click', () => {
+      document.getElementById('sidebar').classList.toggle('open');
+    });
+    document.getElementById('refreshButton').addEventListener('click', () => loadCurrentView());
+    document.getElementById('applyFilters').addEventListener('click', () => loadDashboard());
+  }
+
+  function setDefaultFilters() {
+    const today = new Date();
+    const start = new Date(today.getFullYear(), today.getMonth(), 1);
+    document.getElementById('filterStart').value = toInputDate(start);
+    document.getElementById('filterEnd').value = toInputDate(today);
+  }
+
+  function toInputDate(date) {
+    const month = String(date.getMonth() + 1).padStart(2, '0');
+    const day = String(date.getDate()).padStart(2, '0');
+    return date.getFullYear() + '-' + month + '-' + day;
+  }
+
+  function bootstrap() {
+    setLoading(true);
+    google.script.run
+      .withSuccessHandler((result) => {
+        setLoading(false);
+        if (!result || !result.success) {
+          showBanner((result && result.message) || 'Unable to start LifeOS.', 'error');
+          return;
+        }
+        showBanner('Google database connected.', 'success');
+        loadDashboard();
+      })
+      .withFailureHandler((error) => {
+        setLoading(false);
+        showBanner(error.message || 'Unable to start LifeOS.', 'error');
+      })
+      .bootstrapApp();
+  }
+
+  function showView(view) {
+    state.view = view;
+    document.querySelectorAll('.nav-item').forEach((button) => {
+      button.classList.toggle('active', button.dataset.view === view);
+    });
+    document.querySelectorAll('.view').forEach((section) => {
+      section.classList.toggle('active', section.id === 'view-' + view);
+    });
+    document.getElementById('pageTitle').textContent = titles[view][0];
+    document.getElementById('pageSubtitle').textContent = titles[view][1];
+    document.getElementById('sidebar').classList.remove('open');
+    loadCurrentView();
+  }
+
+  function loadCurrentView() {
+    if (state.view === 'dashboard') {
+      loadDashboard();
+      return;
+    }
+    if (state.view === 'tasks') loadModule('getTasks', 'tasksList');
+    if (state.view === 'habits') loadModule('getHabits', 'habitsList');
+    if (state.view === 'expenses') loadModule('getExpenses', 'expensesList');
+    if (state.view === 'journal') loadModule('getJournalEntries', 'journalList');
+    if (state.view === 'ai') loadGeminiStatus();
+  }
+
+  function loadDashboard() {
+    setLoading(true);
+    const filters = {
+      startDate: document.getElementById('filterStart').value,
+      endDate: document.getElementById('filterEnd').value
+    };
+    google.script.run
+      .withSuccessHandler((result) => {
+        setLoading(false);
+        if (!result || !result.success) {
+          showBanner((result && result.message) || 'Unable to load dashboard.', 'error');
+          return;
+        }
+        state.dashboard = result.data;
+        renderDashboard(result.data);
+      })
+      .withFailureHandler((error) => {
+        setLoading(false);
+        showBanner(error.message || 'Unable to load dashboard.', 'error');
+      })
+      .getDashboardData(filters);
+  }
+
+  function renderDashboard(data) {
+    const stats = data.stats || {};
+    const cards = [
+      ['Total tasks', stats.totalTasks || 0],
+      ['Completed', stats.completedTasks || 0],
+      ['Pending', stats.pendingTasks || 0],
+      ['Habit completion', (stats.habitCompletionRate || 0) + '%'],
+      ["Today's expenses", money(stats.todayExpenses)],
+      ['Monthly expenses', money(stats.monthlyExpenses)],
+      ['Monthly income', money(stats.monthlyIncome)],
+      ['Monthly balance', money(stats.monthlyBalance)]
+    ];
+
+    document.getElementById('statsGrid').innerHTML = cards.map((card) => {
+      return '<article class="card stat-card"><span class="muted">' + escapeHtml(card[0]) + '</span><strong>' + escapeHtml(String(card[1])) + '</strong></article>';
+    }).join('');
+
+    renderChart('taskChart', data.charts && data.charts.tasks);
+    renderChart('financeChart', data.charts && data.charts.finance, true);
+    renderList('upcomingList', data.upcomingDeadlines, (item) => {
+      return '<div class="list-item"><span>' + escapeHtml(item.title || 'Untitled') + '</span><span class="muted">' + escapeHtml(item.due_date || '') + '</span></div>';
+    }, 'No upcoming deadlines.');
+    renderList('activityList', data.recentActivities, (item) => {
+      return '<div class="list-item"><span>' + escapeHtml(item.title || '') + '</span><span class="muted">' + escapeHtml(item.type || '') + '</span></div>';
+    }, 'No recent activity yet.');
+  }
+
+  function renderChart(elementId, rows, currency) {
+    const target = document.getElementById(elementId);
+    const items = rows || [];
+    const max = Math.max.apply(null, items.map((item) => Number(item.value) || 0).concat([1]));
+    if (!items.length) {
+      target.innerHTML = '<div class="empty">No chart data yet.</div>';
+      return;
+    }
+    target.innerHTML = items.map((item, index) => {
+      const value = Number(item.value) || 0;
+      const width = Math.round((value / max) * 100);
+      const label = currency ? money(value) : String(value);
+      return '<div class="bar-row"><span>' + escapeHtml(item.label) + '</span><div class="bar-track"><div class="bar-fill' + (index === 0 ? ' success' : '') + '" style="width:' + width + '%"></div></div><span>' + escapeHtml(label) + '</span></div>';
+    }).join('');
+  }
+
+  function renderList(elementId, rows, renderer, emptyText) {
+    const target = document.getElementById(elementId);
+    if (!rows || !rows.length) {
+      target.innerHTML = '<div class="empty">' + escapeHtml(emptyText) + '</div>';
+      return;
+    }
+    target.innerHTML = rows.map(renderer).join('');
+  }
+
+  function loadModule(functionName, elementId) {
+    setLoading(true);
+    google.script.run
+      .withSuccessHandler((result) => {
+        setLoading(false);
+        const target = document.getElementById(elementId);
+        if (!result || !result.success) {
+          target.innerHTML = '<div class="empty">' + escapeHtml((result && result.message) || 'Unable to load data.') + '</div>';
+          return;
+        }
+        const rows = Array.isArray(result.data) ? result.data : (result.data.habits || []);
+        if (!rows.length) {
+          target.innerHTML = '<div class="empty">No records yet. Full editing tools land in the next module pass.</div>';
+          return;
+        }
+        target.innerHTML = rows.map((row) => {
+          const title = row.title || row.name || row.description || row.journal_id || 'Record';
+          return '<div class="list-item"><span>' + escapeHtml(String(title)) + '</span></div>';
+        }).join('');
+      })
+      .withFailureHandler((error) => {
+        setLoading(false);
+        document.getElementById(elementId).innerHTML = '<div class="empty">' + escapeHtml(error.message || 'Unable to load data.') + '</div>';
+      })
+      [functionName]();
+  }
+
+  function loadGeminiStatus() {
+    google.script.run
+      .withSuccessHandler((result) => {
+        const target = document.getElementById('aiStatus');
+        if (!result || !result.success) {
+          target.textContent = (result && result.message) || 'Unable to check Gemini.';
+          return;
+        }
+        target.textContent = result.data.configured
+          ? 'Gemini API key is stored in Script Properties.'
+          : 'Add GEMINI_API_KEY and GEMINI_MODEL in Apps Script Script Properties.';
+      })
+      .withFailureHandler((error) => {
+        document.getElementById('aiStatus').textContent = error.message || 'Unable to check Gemini.';
+      })
+      .getGeminiStatus();
+  }
+
+  function money(value) {
+    return 'RM ' + (Number(value) || 0).toFixed(2);
+  }
+
+  function setLoading(isLoading) {
+    document.getElementById('loading').classList.toggle('hidden', !isLoading);
+  }
+
+  function showBanner(message, type) {
+    const banner = document.getElementById('banner');
+    banner.textContent = message;
+    banner.className = 'banner ' + (type || '');
+  }
+
+  function escapeHtml(value) {
+    return String(value)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+</script>

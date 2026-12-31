@@ -1,0 +1,772 @@
+# LifeOS – Google Edition
+
+**Version:** 1.0.0  
+**Project Type:** Personal Productivity & Life Management System  
+**Platform:** Google Workspace  
+**Development Environment:** Cursor IDE  
+**Backend:** Google Apps Script  
+**Database:** Google Sheets  
+**AI Engine:** Google Gemini API  
+**Deployment:** Google Apps Script Web App  
+**Repository:** GitHub
+
+---
+
+# 1. Project Overview
+
+LifeOS is a personal productivity and life management platform built entirely using the Google ecosystem.
+
+The application provides a centralized dashboard to manage daily activities, personal goals, habits, expenses, journals, and productivity insights.
+
+The system integrates Google Apps Script as its backend, Google Sheets as its database, and Google Gemini API as its AI assistant.
+
+The primary objective is to create a lightweight, responsive, modular, and intelligent personal management application without requiring traditional server hosting or a dedicated SQL database.
+
+## Core Principles
+
+1. Google-native architecture.
+2. Modular and maintainable code.
+3. Responsive and modern user interface.
+4. Secure API key management.
+5. Minimal external dependencies.
+6. Easy deployment and version control through GitHub.
+7. AI-assisted personal productivity.
+8. Personal use only.
+
+---
+
+# 2. Technology Stack
+
+| Component | Technology |
+|---|---|
+| IDE | Cursor |
+| Version Control | Git + GitHub |
+| Backend | Google Apps Script |
+| Database | Google Sheets |
+| Frontend | HTML5 |
+| Styling | CSS3 |
+| Client-side Logic | Vanilla JavaScript |
+| AI Integration | Gemini API |
+| File Storage | Google Drive |
+| Calendar | Google Calendar |
+| Deployment | Google Apps Script CLI (clasp) |
+
+## Development Environment
+
+All development must be performed locally using Cursor.
+
+The project must be synchronized with Google Apps Script using Google clasp.
+
+Development workflow:
+
+1. Write and modify source code locally.
+2. Test and review code in Cursor.
+3. Commit changes to GitHub.
+4. Push source code to Google Apps Script using clasp.
+5. Deploy and test the Web App.
+
+Google Apps Script remains the execution environment.
+
+GitHub acts as the source code repository and version control system.
+
+---
+
+# 3. System Architecture
+
+The system follows a modular architecture.
+
+```text
+                  USER
+                    |
+                    v
+             LIFEOS WEB APP
+                    |
+          HTML + CSS + JavaScript
+                    |
+                    v
+             GOOGLE APPS SCRIPT
+                    |
+       +------------+------------+
+       |            |            |
+       v            v            v
+    MODULES       GEMINI       SERVICES
+       |            |            |
+       |            |            |
+       v            v            v
+  GOOGLE SHEETS  GEMINI API  GOOGLE SERVICES
+                              |
+                    +---------+---------+
+                    |         |         |
+                  DRIVE    CALENDAR    EMAIL
+```
+
+## Architectural Requirements
+
+- Frontend must communicate with Apps Script backend using `google.script.run`.
+- Business logic must reside in `.gs` files.
+- Frontend must not directly access Google Sheets.
+- API credentials must never be exposed in frontend code.
+- Database operations must be centralized.
+- Each module must have independent business logic.
+- Reusable helper functions should be implemented centrally.
+- All date and time operations must use `Asia/Kuala_Lumpur`.
+
+---
+
+# 4. Project Folder Structure
+
+Maintain the following structure:
+
+```text
+lifeos/
+│
+├── .github/
+│   └── workflows/
+│       └── deploy.yml
+│
+├── src/
+│   │
+│   ├── Code.gs
+│   ├── Config.gs
+│   ├── Database.gs
+│   ├── Auth.gs
+│   ├── Utils.gs
+│   │
+│   ├── Dashboard.gs
+│   ├── TaskManager.gs
+│   ├── HabitTracker.gs
+│   ├── ExpenseTracker.gs
+│   ├── Journal.gs
+│   ├── GeminiService.gs
+│   │
+│   ├── Index.html
+│   ├── Styles.html
+│   ├── Scripts.html
+│   │
+│   └── modules/
+│       ├── Tasks.html
+│       ├── Habits.html
+│       ├── Expenses.html
+│       ├── Journal.html
+│       └── AI.html
+│
+├── appsscript.json
+├── .clasp.json
+├── .gitignore
+└── README.md
+```
+
+Note: Google Apps Script HTML partials should be included through the Apps Script HTML Service. The `src` directory is the local development organization; configure clasp's `rootDir` accordingly.
+
+---
+
+# 5. Database Design
+
+Google Sheets will act as the primary database.
+
+The application must automatically initialize its database using a setup function.
+
+Database spreadsheet name:
+
+`LifeOS_Database`
+
+The system must create the following worksheets.
+
+## 5.1 TASKS
+
+| Field | Description |
+|---|---|
+| task_id | Unique identifier |
+| title | Task title |
+| description | Task description |
+| priority | Low / Medium / High |
+| due_date | Task deadline |
+| status | Pending / In Progress / Completed |
+| created_at | Creation timestamp |
+| updated_at | Last update timestamp |
+
+## 5.2 HABITS
+
+| Field | Description |
+|---|---|
+| habit_id | Unique identifier |
+| name | Habit name |
+| category | Habit category |
+| target_frequency | Daily / Weekly |
+| description | Habit description |
+| is_active | Active status |
+| created_at | Creation timestamp |
+
+## 5.3 HABIT_LOGS
+
+| Field | Description |
+|---|---|
+| log_id | Unique identifier |
+| habit_id | Related habit |
+| log_date | Completion date |
+| completed | Boolean |
+| created_at | Record timestamp |
+
+## 5.4 EXPENSES
+
+| Field | Description |
+|---|---|
+| expense_id | Unique identifier |
+| date | Transaction date |
+| category | Expense category |
+| description | Transaction description |
+| amount | Transaction amount |
+| type | Income / Expense |
+| created_at | Creation timestamp |
+
+## 5.5 JOURNAL
+
+| Field | Description |
+|---|---|
+| journal_id | Unique identifier |
+| date | Journal date |
+| mood | Mood indicator |
+| title | Journal title |
+| content | Journal content |
+| created_at | Creation timestamp |
+| updated_at | Last update timestamp |
+
+## 5.6 SETTINGS
+
+| Field | Description |
+|---|---|
+| key | Configuration key |
+| value | Configuration value |
+
+## Database Rules
+
+- Never recreate or overwrite an existing database containing user data.
+- Never delete existing worksheet records during normal application startup.
+- Use unique identifiers for all records.
+- Validate data before inserting into Sheets.
+- Use LockService for operations susceptible to concurrent writes.
+- Use batch reads and writes where possible.
+- Handle empty worksheets properly.
+- Maintain consistent date formatting.
+- Database initialization must be idempotent.
+- Implement database schema versioning for future upgrades.
+
+---
+
+# 6. Application Modules
+
+## Module 1: Dashboard
+
+The dashboard is the main landing page.
+
+Display:
+
+- Total tasks.
+- Completed tasks.
+- Pending tasks.
+- Habit completion rate.
+- Today's expenses.
+- Monthly expenses.
+- Monthly income.
+- Current productivity overview.
+- Upcoming deadlines.
+- Recent activities.
+
+Dashboard requirements:
+
+- Use dynamic data from Google Sheets.
+- Update statistics without refreshing the entire page.
+- Provide visual charts.
+- Include date-based filtering.
+- Provide shortcuts to other modules.
+
+## Module 2: Task Manager
+
+Features:
+
+- Create new tasks.
+- Edit existing tasks.
+- Delete tasks with confirmation.
+- Mark tasks as completed.
+- Change task priority.
+- Set deadlines.
+- Filter by status.
+- Filter by priority.
+- Search tasks.
+- Display overdue tasks.
+
+Task statuses:
+
+- Pending
+- In Progress
+- Completed
+
+## Module 3: Habit Tracker
+
+Features:
+
+- Create habits.
+- Edit habits.
+- Archive habits.
+- Daily completion tracking.
+- Weekly completion overview.
+- Monthly habit calendar.
+- Habit streak calculation.
+- Completion percentage.
+
+Suggested habit categories:
+
+- Health
+- Exercise
+- Learning
+- Productivity
+- Personal
+- Financial
+
+## Module 4: Expense Tracker
+
+Features:
+
+- Record income.
+- Record expenses.
+- Categorize transactions.
+- Edit transactions.
+- Delete transactions.
+- Monthly financial summary.
+- Expense breakdown charts.
+- Income versus expenses.
+- Monthly balance calculation.
+
+Currency:
+
+`MYR (RM)`
+
+Default categories:
+
+- Food
+- Transportation
+- Shopping
+- Bills
+- Entertainment
+- Health
+- Education
+- Other
+
+Financial calculations must be based on actual database records.
+
+Never generate or fabricate financial figures.
+
+## Module 5: Daily Journal
+
+Features:
+
+- Create daily journal.
+- Edit journal entries.
+- Delete journal entries.
+- Mood tracking.
+- Search journal.
+- View previous entries.
+- Monthly journal overview.
+
+Suggested mood options:
+
+- Happy
+- Productive
+- Neutral
+- Tired
+- Stressed
+- Motivated
+
+## Module 6: Gemini AI Assistant
+
+Gemini AI acts as the personal productivity assistant.
+
+Features:
+
+- Daily planning assistance.
+- Task prioritization.
+- Productivity analysis.
+- Habit improvement suggestions.
+- Financial spending summaries.
+- Journal reflection assistance.
+- Weekly productivity reports.
+
+AI must use relevant information from the user's actual LifeOS database.
+
+Example prompts:
+
+"Help me prioritize today's tasks."
+
+"Analyze my expenses this month."
+
+"Which habits have I consistently missed?"
+
+"Give me a productivity summary for this week."
+
+"Help me plan tomorrow based on my pending tasks."
+
+## Gemini Integration Rules
+
+- Use Gemini API through Google Apps Script backend.
+- Store API credentials in Script Properties.
+- Never expose API credentials to browser JavaScript.
+- Handle API errors and quota limitations.
+- Validate user input.
+- Only send relevant data to Gemini.
+- Do not send unnecessary personal information.
+- Do not allow AI responses to directly modify database records without explicit user confirmation.
+- Do not assume a particular Gemini model is always available. Make the model configurable through Script Properties.
+
+---
+
+# 7. User Interface & Design Guidelines
+
+The application must use a premium dark dashboard design.
+
+Design inspiration:
+
+- Linear
+- Raycast
+- Notion
+- Modern SaaS dashboards
+
+## Visual Direction
+
+Color palette:
+
+| Element | Color |
+|---|---|
+| Background | #101114 |
+| Sidebar | #15161A |
+| Card | #191B20 |
+| Border | #292C34 |
+| Primary Accent | #A78BFA |
+| Success | #6EE7B7 |
+| Main Text | #F1F2F5 |
+| Secondary Text | #9297A5 |
+
+## UI Requirements
+
+- Responsive sidebar.
+- Modern typography.
+- Consistent spacing.
+- Rounded cards.
+- Subtle hover animations.
+- Clear visual hierarchy.
+- Modern data visualization.
+- Loading indicators.
+- Empty states.
+- Error messages.
+- Success notifications.
+- Confirmation dialogs.
+- Mobile-responsive layouts.
+
+Avoid excessive gradients, unnecessary animations and overcrowded dashboards.
+
+The application should feel like a professionally developed SaaS product.
+
+---
+
+# 8. Authentication & Security
+
+The application is intended for personal use only.
+
+Requirements:
+
+- Restrict access to the owner's Google account.
+- Do not implement public registration.
+- Use Google Apps Script Web App access controls.
+- Validate the current user's identity where supported by the Workspace deployment configuration.
+- Never assume `Session.getActiveUser().getEmail()` is always available.
+- Do not rely solely on frontend authentication.
+- Keep API keys in Script Properties.
+- Never commit secrets to GitHub.
+- Avoid storing unnecessary sensitive personal information.
+- Validate all backend operations.
+
+Important:
+
+Apps Script deployment permissions and Google Workspace administrator policies may affect identity access and authorization.
+
+Do not implement an authentication workaround that exposes the application publicly.
+
+---
+
+# 9. Google Services Integration
+
+Future integrations:
+
+## Google Calendar
+
+- Display today's events.
+- Display upcoming events.
+- Create calendar events.
+- Update existing events.
+- Sync task deadlines when explicitly requested.
+
+## Google Drive
+
+- Store journal attachments.
+- Store exported reports.
+- Backup database information.
+- Export monthly reports.
+
+## Gmail
+
+- Send productivity summaries.
+- Send selected reminders.
+- Send weekly reports.
+
+All integrations must be optional and should not block the core application.
+
+---
+
+# 10. Development Standards
+
+Cursor must follow these standards when developing LifeOS.
+
+## Coding Standards
+
+1. Use Google Apps Script V8 runtime.
+2. Use modern JavaScript syntax supported by Apps Script V8.
+3. Use vanilla JavaScript for frontend logic.
+4. Avoid unnecessary frameworks.
+5. Keep backend and frontend responsibilities separated.
+6. Use reusable functions.
+7. Use descriptive function names.
+8. Avoid duplicated business logic.
+9. Include proper error handling.
+10. Write readable and maintainable code.
+
+## Backend Standards
+
+- Use `google.script.run` for frontend-to-backend communication.
+- Implement success and failure handlers.
+- Never access Google Sheets directly from frontend.
+- Centralize database access functions.
+- Use batch operations when possible.
+- Implement proper input validation.
+- Use `LockService` for concurrent writes.
+- Avoid excessive calls to Google Sheets.
+
+## Frontend Standards
+
+- Use semantic HTML.
+- Escape dynamic user-generated content.
+- Never inject untrusted HTML directly.
+- Use reusable UI components and functions.
+- Keep UI responsive.
+- Avoid unnecessary full-page reloads.
+- Provide clear feedback for user actions.
+
+## Error Handling
+
+Every backend operation must return a predictable result or throw a handled error.
+
+Example response:
+
+```javascript
+{
+  success: true,
+  message: "Task created successfully",
+  data: {}
+}
+```
+
+Do not expose internal stack traces or credentials to frontend users.
+
+---
+
+# 11. GitHub & Deployment
+
+Use Google clasp to synchronize local source code with Google Apps Script.
+
+Development commands:
+
+```bash
+npm install -g @google/clasp
+
+clasp login
+
+clasp pull
+
+clasp push
+
+clasp deployments
+
+clasp deploy
+```
+
+Git workflow:
+
+```bash
+git add .
+git commit -m "Implement task manager"
+git push origin main
+```
+
+Deployment requirements:
+
+- Maintain GitHub as the source of truth.
+- Do not manually edit deployed production code.
+- Test changes before deployment.
+- Use a separate development Apps Script project if necessary.
+- Never commit `.clasprc.json`.
+- Never commit API keys.
+- Protect production deployment credentials.
+- Keep deployment IDs and Script IDs out of public documentation.
+
+---
+
+# 12. Development Roadmap
+
+Development must be performed incrementally.
+
+## Phase 1 – Foundation
+
+- [x] Initialize project structure.
+- [x] Configure clasp.
+- [ ] Configure GitHub repository.
+- [x] Create database initialization.
+- [x] Implement database helper functions.
+- [x] Create application layout.
+- [x] Implement dashboard.
+
+## Phase 2 – Core Modules
+
+- [ ] Task Manager CRUD.
+- [ ] Habit Tracker CRUD.
+- [ ] Habit completion tracking.
+- [ ] Expense Tracker CRUD.
+- [ ] Daily Journal CRUD.
+
+## Phase 3 – Gemini AI
+
+- [ ] Configure Gemini API.
+- [ ] Implement secure API integration.
+- [ ] Build AI assistant interface.
+- [ ] Add task analysis.
+- [ ] Add financial analysis.
+- [ ] Add productivity recommendations.
+
+## Phase 4 – Google Integrations
+
+- [ ] Google Calendar integration.
+- [ ] Google Drive backup.
+- [ ] Gmail notifications.
+
+## Phase 5 – Quality & Deployment
+
+- [ ] Test all CRUD operations.
+- [ ] Test database integrity.
+- [ ] Test responsive layouts.
+- [ ] Test error handling.
+- [ ] Review security.
+- [ ] Deploy production Web App.
+- [ ] Update documentation.
+
+---
+
+# 13. Instructions for Cursor AI
+
+You are the lead software architect and senior Google Apps Script developer for the LifeOS project.
+
+Your responsibility is to develop a complete, working and maintainable application based on this README.
+
+Follow these instructions strictly.
+
+### Before Coding
+
+1. Inspect the entire existing project structure.
+2. Read this README completely.
+3. Understand the current database design.
+4. Identify existing files and implementations.
+5. Check whether a feature already exists before implementing it.
+6. Avoid creating duplicate functions or files.
+7. Identify architectural problems before modifying code.
+
+### During Development
+
+1. Develop one module at a time.
+2. Follow the defined folder structure.
+3. Maintain consistency across all modules.
+4. Reuse existing database helper functions.
+5. Maintain compatibility with Google Apps Script V8.
+6. Do not introduce Node.js-only functionality into Apps Script runtime files.
+7. Do not hardcode credentials.
+8. Do not use unsupported browser or server APIs.
+9. Do not modify unrelated modules unnecessarily.
+10. Ensure that every UI button and interaction performs its intended action.
+
+### Database Protection
+
+The Google Sheets database is the application's primary data source.
+
+Never:
+
+- Delete existing user records during initialization.
+- Recreate an existing database unnecessarily.
+- Change existing column names without a migration plan.
+- Overwrite existing records accidentally.
+- Assume the database is empty.
+
+Any database schema modification must be documented and implemented through a safe migration process.
+
+### After Completing Each Module
+
+1. Review the source code.
+2. Check for syntax errors.
+3. Verify backend functions.
+4. Verify frontend integration.
+5. Test CRUD operations.
+6. Check error handling.
+7. Update the development checklist.
+8. Update this README when architecture changes.
+
+### Important Development Rule
+
+Do not attempt to implement the entire application in one massive operation.
+
+Work incrementally, ensure each module works correctly, and maintain a stable application throughout development.
+
+If something is unclear, inspect the existing implementation and make the smallest safe change rather than inventing a new architecture.
+
+---
+
+# 14. Definition of Done
+
+LifeOS v1.0.0 is considered complete when:
+
+- The application is accessible through Google Apps Script Web App.
+- The dashboard displays actual database information.
+- Users can manage tasks.
+- Users can track habits.
+- Users can record income and expenses.
+- Users can create and manage journal entries.
+- Gemini AI can analyze relevant personal productivity data.
+- Data persists in Google Sheets.
+- Application access is restricted to the intended user.
+- The application works on desktop and mobile.
+- Source code is maintained in GitHub.
+- Deployment through clasp is working.
+
+---
+
+# 15. Final Project Objective
+
+LifeOS is intended to become a personal digital command center.
+
+It should not merely store information.
+
+It should help the user:
+
+- Organize daily life.
+- Improve productivity.
+- Build better habits.
+- Understand personal finances.
+- Reflect on personal progress.
+- Make better daily decisions through AI assistance.
+
+**Build a system that is practical, intelligent, visually polished, and reliable.**
+
+**LifeOS – Your Life, Your System.**
