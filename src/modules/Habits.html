@@ -1,5 +1,74 @@
-<div class="card placeholder">
-  <h2>Habit Tracker</h2>
-  <p class="page-copy">Habit records will load from the HABITS and HABIT_LOGS sheets.</p>
+<div class="module-header">
+  <div>
+    <h2>Habit Tracker</h2>
+    <p class="page-copy">Track daily completion, streaks, and monthly consistency.</p>
+  </div>
+  <button class="primary-button" id="newHabitButton" type="button">New habit</button>
+</div>
+
+<div class="card filters">
+  <label>
+    Month
+    <input type="month" id="habitMonth" />
+  </label>
+  <label class="checkbox-label">
+    <input type="checkbox" id="habitShowArchived" />
+    Show archived
+  </label>
+</div>
+
+<div class="card">
+  <h2>Today</h2>
   <div id="habitsList" class="stack"></div>
+</div>
+
+<div class="card">
+  <h2>Weekly overview</h2>
+  <div id="habitWeek" class="week-grid"></div>
+</div>
+
+<div class="card">
+  <h2>Monthly calendar</h2>
+  <div id="habitMonthCalendar" class="month-grid"></div>
+</div>
+
+<div class="modal hidden" id="habitModal" role="dialog" aria-modal="true" aria-labelledby="habitModalTitle">
+  <div class="modal-card">
+    <h2 id="habitModalTitle">New habit</h2>
+    <form id="habitForm" class="form-grid">
+      <input type="hidden" id="habitId" />
+      <label>
+        Name
+        <input type="text" id="habitName" maxlength="80" required />
+      </label>
+      <label>
+        Description
+        <textarea id="habitDescription" rows="3" maxlength="500"></textarea>
+      </label>
+      <div class="form-row">
+        <label>
+          Category
+          <select id="habitCategory">
+            <option>Health</option>
+            <option>Exercise</option>
+            <option>Learning</option>
+            <option>Productivity</option>
+            <option selected>Personal</option>
+            <option>Financial</option>
+          </select>
+        </label>
+        <label>
+          Frequency
+          <select id="habitFrequency">
+            <option selected>Daily</option>
+            <option>Weekly</option>
+          </select>
+        </label>
+      </div>
+      <div class="modal-actions">
+        <button class="ghost-button" type="button" id="cancelHabitButton">Cancel</button>
+        <button class="primary-button" type="submit">Save habit</button>
+      </div>
+    </form>
+  </div>
 </div>

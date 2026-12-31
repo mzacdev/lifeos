@@ -1,5 +1,90 @@
-<div class="card placeholder">
-  <h2>Daily Journal</h2>
-  <p class="page-copy">Journal entries will load from the JOURNAL sheet.</p>
+<div class="module-header">
+  <div>
+    <h2>Daily Journal</h2>
+    <p class="page-copy">Capture mood, search past entries, and review the month.</p>
+  </div>
+  <button class="primary-button" id="newJournalButton" type="button">New entry</button>
+</div>
+
+<div class="card filters">
+  <label>
+    Search
+    <input type="search" id="journalSearch" placeholder="Search title, content, or mood" />
+  </label>
+  <label>
+    Mood
+    <select id="journalMoodFilter">
+      <option value="">All moods</option>
+      <option>Happy</option>
+      <option>Productive</option>
+      <option>Neutral</option>
+      <option>Tired</option>
+      <option>Stressed</option>
+      <option>Motivated</option>
+    </select>
+  </label>
+  <label>
+    Month
+    <input type="month" id="journalMonth" />
+  </label>
+  <label class="checkbox-label">
+    <input type="checkbox" id="journalMonthOnly" checked />
+    This month only
+  </label>
+</div>
+
+<div class="stats-grid" id="journalOverview"></div>
+
+<div class="two-col">
+  <article class="card">
+    <h2>Mood overview</h2>
+    <div id="journalMoodChart" class="chart"></div>
+  </article>
+  <article class="card">
+    <h2>Monthly calendar</h2>
+    <div id="journalMonthCalendar" class="month-grid"></div>
+  </article>
+</div>
+
+<div class="card">
+  <h2>Entries</h2>
   <div id="journalList" class="stack"></div>
+</div>
+
+<div class="modal hidden" id="journalModal" role="dialog" aria-modal="true" aria-labelledby="journalModalTitle">
+  <div class="modal-card">
+    <h2 id="journalModalTitle">New entry</h2>
+    <form id="journalForm" class="form-grid">
+      <input type="hidden" id="journalId" />
+      <div class="form-row">
+        <label>
+          Date
+          <input type="date" id="journalDate" required />
+        </label>
+        <label>
+          Mood
+          <select id="journalMood">
+            <option>Happy</option>
+            <option>Productive</option>
+            <option selected>Neutral</option>
+            <option>Tired</option>
+            <option>Stressed</option>
+            <option>Motivated</option>
+          </select>
+        </label>
+      </div>
+      <label>
+        Title
+        <input type="text" id="journalTitle" maxlength="120" required />
+      </label>
+      <label>
+        Content
+        <textarea id="journalContent" rows="8" maxlength="8000" required></textarea>
+      </label>
+      <div class="modal-actions">
+        <button class="ghost-button" type="button" id="cancelJournalButton">Cancel</button>
+        <button class="primary-button" type="submit">Save entry</button>
+      </div>
+    </form>
+  </div>
 </div>

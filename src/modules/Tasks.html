@@ -1,5 +1,84 @@
-<div class="card placeholder">
-  <h2>Task Manager</h2>
-  <p class="page-copy">Google Sheets connection is ready. Create, edit, and complete tools will be added next.</p>
+<div class="module-header">
+  <div>
+    <h2>Task Manager</h2>
+    <p class="page-copy">Create, prioritize, and finish tasks stored in Google Sheets.</p>
+  </div>
+  <button class="primary-button" id="newTaskButton" type="button">New task</button>
+</div>
+
+<div class="card filters" id="taskFilters">
+  <label>
+    Search
+    <input type="search" id="taskSearch" placeholder="Search title or description" />
+  </label>
+  <label>
+    Status
+    <select id="taskStatusFilter">
+      <option value="">All statuses</option>
+      <option value="Pending">Pending</option>
+      <option value="In Progress">In Progress</option>
+      <option value="Completed">Completed</option>
+    </select>
+  </label>
+  <label>
+    Priority
+    <select id="taskPriorityFilter">
+      <option value="">All priorities</option>
+      <option value="High">High</option>
+      <option value="Medium">Medium</option>
+      <option value="Low">Low</option>
+    </select>
+  </label>
+  <label class="checkbox-label">
+    <input type="checkbox" id="taskOverdueFilter" />
+    Overdue only
+  </label>
+</div>
+
+<div class="card">
+  <div id="overdueSummary" class="overdue-summary hidden"></div>
   <div id="tasksList" class="stack"></div>
+</div>
+
+<div class="modal hidden" id="taskModal" role="dialog" aria-modal="true" aria-labelledby="taskModalTitle">
+  <div class="modal-card">
+    <h2 id="taskModalTitle">New task</h2>
+    <form id="taskForm" class="form-grid">
+      <input type="hidden" id="taskId" />
+      <label>
+        Title
+        <input type="text" id="taskTitle" maxlength="120" required />
+      </label>
+      <label>
+        Description
+        <textarea id="taskDescription" rows="4" maxlength="2000"></textarea>
+      </label>
+      <div class="form-row">
+        <label>
+          Priority
+          <select id="taskPriority">
+            <option value="Low">Low</option>
+            <option value="Medium" selected>Medium</option>
+            <option value="High">High</option>
+          </select>
+        </label>
+        <label>
+          Status
+          <select id="taskStatus">
+            <option value="Pending">Pending</option>
+            <option value="In Progress">In Progress</option>
+            <option value="Completed">Completed</option>
+          </select>
+        </label>
+        <label>
+          Deadline
+          <input type="date" id="taskDueDate" />
+        </label>
+      </div>
+      <div class="modal-actions">
+        <button class="ghost-button" type="button" id="cancelTaskButton">Cancel</button>
+        <button class="primary-button" type="submit">Save task</button>
+      </div>
+    </form>
+  </div>
 </div>

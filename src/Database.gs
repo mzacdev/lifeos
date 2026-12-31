@@ -185,6 +185,45 @@ function appendRecord_(sheetName, record) {
   return record;
 }
 
+function findRecordById_(sheetName, idField, idValue) {
+  var rows = readSheetObjects_(sheetName);
+  for (var i = 0; i < rows.length; i++) {
+    if (String(rows[i][idField]) === String(idValue)) {
+      return rows[i];
+    }
+  }
+  return null;
+}
+
+function updateRecordById_(sheetName, idField, idValue, updates) {
+  var record = findRecordById_(sheetName, idField, idValue);
+  if (!record) {
+    throw new Error('Record not found.');
+  }
+
+  var headers = SCHEMA[sheetName];
+  var next = {};
+  headers.forEach(function (header) {
+    next[header] = updates[header] !== undefined ? updates[header] : record[header];
+  });
+
+  var row = headers.map(function (header) {
+    return next[header] === undefined ? '' : next[header];
+  });
+  getSheet_(sheetName).getRange(record._row, 1, 1, headers.length).setValues([row]);
+  next._row = record._row;
+  return next;
+}
+
+function deleteRecordById_(sheetName, idField, idValue) {
+  var record = findRecordById_(sheetName, idField, idValue);
+  if (!record) {
+    throw new Error('Record not found.');
+  }
+  getSheet_(sheetName).deleteRow(record._row);
+  return true;
+}
+
 function getSetting_(key) {
   var rows = readSheetObjects_(SHEETS.SETTINGS);
   for (var i = 0; i < rows.length; i++) {

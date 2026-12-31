@@ -1,7 +1,12 @@
 <script>
   const state = {
     view: 'dashboard',
-    dashboard: null
+    dashboard: null,
+    tasks: [],
+    habits: null,
+    expenses: null,
+    journal: null,
+    confirmAction: null
   };
 
   const titles = {
@@ -28,19 +33,81 @@
     });
     document.getElementById('refreshButton').addEventListener('click', () => loadCurrentView());
     document.getElementById('applyFilters').addEventListener('click', () => loadDashboard());
+    bindTaskUi();
+    bindHabitUi();
+    bindExpenseUi();
+    bindJournalUi();
+    document.getElementById('confirmCancel').addEventListener('click', closeConfirm);
+    document.getElementById('confirmOk').addEventListener('click', () => {
+      const action = state.confirmAction;
+      closeConfirm();
+      if (action) action();
+    });
+  }
+
+  function bindTaskUi() {
+    document.getElementById('newTaskButton').addEventListener('click', () => openTaskModal());
+    document.getElementById('cancelTaskButton').addEventListener('click', closeTaskModal);
+    document.getElementById('taskForm').addEventListener('submit', saveTask);
+    ['taskSearch', 'taskStatusFilter', 'taskPriorityFilter', 'taskOverdueFilter'].forEach((id) => {
+      document.getElementById(id).addEventListener('input', loadTasks);
+      document.getElementById(id).addEventListener('change', loadTasks);
+    });
+    document.getElementById('tasksList').addEventListener('click', onTaskListClick);
+  }
+
+  function bindHabitUi() {
+    document.getElementById('newHabitButton').addEventListener('click', () => openHabitModal());
+    document.getElementById('cancelHabitButton').addEventListener('click', closeHabitModal);
+    document.getElementById('habitForm').addEventListener('submit', saveHabit);
+    document.getElementById('habitMonth').addEventListener('change', loadHabits);
+    document.getElementById('habitShowArchived').addEventListener('change', loadHabits);
+    document.getElementById('habitsList').addEventListener('click', onHabitListClick);
+    document.getElementById('habitWeek').addEventListener('click', onHabitCalendarClick);
+    document.getElementById('habitMonthCalendar').addEventListener('click', onHabitCalendarClick);
+  }
+
+  function bindExpenseUi() {
+    document.getElementById('newExpenseButton').addEventListener('click', () => openExpenseModal());
+    document.getElementById('cancelExpenseButton').addEventListener('click', closeExpenseModal);
+    document.getElementById('expenseForm').addEventListener('submit', saveExpense);
+    ['expenseMonth', 'expenseSearch', 'expenseTypeFilter', 'expenseCategoryFilter'].forEach((id) => {
+      document.getElementById(id).addEventListener('input', loadExpenses);
+      document.getElementById(id).addEventListener('change', loadExpenses);
+    });
+    document.getElementById('expensesList').addEventListener('click', onExpenseListClick);
+  }
+
+  function bindJournalUi() {
+    document.getElementById('newJournalButton').addEventListener('click', () => openJournalModal());
+    document.getElementById('cancelJournalButton').addEventListener('click', closeJournalModal);
+    document.getElementById('journalForm').addEventListener('submit', saveJournal);
+    ['journalSearch', 'journalMoodFilter', 'journalMonth', 'journalMonthOnly'].forEach((id) => {
+      document.getElementById(id).addEventListener('input', loadJournal);
+      document.getElementById(id).addEventListener('change', loadJournal);
+    });
+    document.getElementById('journalList').addEventListener('click', onJournalListClick);
   }
 
   function setDefaultFilters() {
     const today = new Date();
     const start = new Date(today.getFullYear(), today.getMonth(), 1);
+    const monthValue = today.getFullYear() + '-' + String(today.getMonth() + 1).padStart(2, '0');
     document.getElementById('filterStart').value = toInputDate(start);
     document.getElementById('filterEnd').value = toInputDate(today);
+    document.getElementById('habitMonth').value = monthValue;
+    document.getElementById('expenseMonth').value = monthValue;
+    document.getElementById('journalMonth').value = monthValue;
   }
 
   function toInputDate(date) {
     const month = String(date.getMonth() + 1).padStart(2, '0');
     const day = String(date.getDate()).padStart(2, '0');
     return date.getFullYear() + '-' + month + '-' + day;
+  }
+
+  function todayInput() {
+    return toInputDate(new Date());
   }
 
   function bootstrap() {
@@ -81,10 +148,22 @@
       loadDashboard();
       return;
     }
-    if (state.view === 'tasks') loadModule('getTasks', 'tasksList');
-    if (state.view === 'habits') loadModule('getHabits', 'habitsList');
-    if (state.view === 'expenses') loadModule('getExpenses', 'expensesList');
-    if (state.view === 'journal') loadModule('getJournalEntries', 'journalList');
+    if (state.view === 'tasks') {
+      loadTasks();
+      return;
+    }
+    if (state.view === 'habits') {
+      loadHabits();
+      return;
+    }
+    if (state.view === 'expenses') {
+      loadExpenses();
+      return;
+    }
+    if (state.view === 'journal') {
+      loadJournal();
+      return;
+    }
     if (state.view === 'ai') loadGeminiStatus();
   }
 
@@ -163,31 +242,524 @@
     target.innerHTML = rows.map(renderer).join('');
   }
 
-  function loadModule(functionName, elementId) {
+  function loadTasks() {
     setLoading(true);
     google.script.run
       .withSuccessHandler((result) => {
         setLoading(false);
-        const target = document.getElementById(elementId);
         if (!result || !result.success) {
-          target.innerHTML = '<div class="empty">' + escapeHtml((result && result.message) || 'Unable to load data.') + '</div>';
+          document.getElementById('tasksList').innerHTML = '<div class="empty">' + escapeHtml((result && result.message) || 'Unable to load tasks.') + '</div>';
           return;
         }
-        const rows = Array.isArray(result.data) ? result.data : (result.data.habits || []);
-        if (!rows.length) {
-          target.innerHTML = '<div class="empty">No records yet. Full editing tools land in the next module pass.</div>';
-          return;
-        }
-        target.innerHTML = rows.map((row) => {
-          const title = row.title || row.name || row.description || row.journal_id || 'Record';
-          return '<div class="list-item"><span>' + escapeHtml(String(title)) + '</span></div>';
-        }).join('');
+        state.tasks = result.data || [];
+        renderTasks(state.tasks);
       })
       .withFailureHandler((error) => {
         setLoading(false);
-        document.getElementById(elementId).innerHTML = '<div class="empty">' + escapeHtml(error.message || 'Unable to load data.') + '</div>';
+        document.getElementById('tasksList').innerHTML = '<div class="empty">' + escapeHtml(error.message || 'Unable to load tasks.') + '</div>';
       })
-      [functionName]();
+      .getTasks(getTaskFilters());
+  }
+
+  function getTaskFilters() {
+    return {
+      query: document.getElementById('taskSearch').value,
+      status: document.getElementById('taskStatusFilter').value,
+      priority: document.getElementById('taskPriorityFilter').value,
+      overdueOnly: document.getElementById('taskOverdueFilter').checked
+    };
+  }
+
+  function renderTasks(tasks) {
+    const overdueCount = tasks.filter((task) => task.overdue).length;
+    const summary = document.getElementById('overdueSummary');
+    if (overdueCount) {
+      summary.textContent = overdueCount + ' overdue task' + (overdueCount === 1 ? '' : 's');
+      summary.classList.remove('hidden');
+    } else {
+      summary.classList.add('hidden');
+    }
+
+    const target = document.getElementById('tasksList');
+    if (!tasks.length) {
+      target.innerHTML = '<div class="empty">No tasks match the current filters.</div>';
+      return;
+    }
+
+    target.innerHTML = tasks.map((task) => {
+      const priorityClass = String(task.priority || 'Medium').toLowerCase();
+      return (
+        '<article class="task-item' + (task.overdue ? ' overdue' : '') + '" data-id="' + escapeHtml(task.task_id) + '">' +
+          '<div class="task-top">' +
+            '<div class="task-title">' + escapeHtml(task.title || 'Untitled') + '</div>' +
+            '<div class="task-meta">' +
+              '<span class="badge ' + escapeHtml(priorityClass) + '">' + escapeHtml(task.priority || 'Medium') + '</span>' +
+              '<span class="badge">' + escapeHtml(task.status || 'Pending') + '</span>' +
+              (task.overdue ? '<span class="badge overdue">Overdue</span>' : '') +
+            '</div>' +
+          '</div>' +
+          '<div class="muted">' + escapeHtml(task.description || 'No description') + '</div>' +
+          '<div class="task-meta muted">Deadline: ' + escapeHtml(task.due_date || 'None') + '</div>' +
+          '<div class="task-actions">' +
+            (task.status !== 'Completed' ? '<button class="small-button" data-action="complete" type="button">Complete</button>' : '') +
+            '<button class="small-button" data-action="edit" type="button">Edit</button>' +
+            '<button class="small-button" data-action="priority" type="button">Cycle priority</button>' +
+            '<button class="small-button" data-action="delete" type="button">Delete</button>' +
+          '</div>' +
+        '</article>'
+      );
+    }).join('');
+  }
+
+  function onTaskListClick(event) {
+    const button = event.target.closest('button[data-action]');
+    if (!button) return;
+    const item = button.closest('.task-item');
+    const task = state.tasks.find((entry) => entry.task_id === item.dataset.id);
+    if (!task) return;
+
+    if (button.dataset.action === 'edit') {
+      openTaskModal(task);
+    }
+    if (button.dataset.action === 'complete') {
+      runTaskAction('completeTask', task.task_id, 'Task marked as completed.');
+    }
+    if (button.dataset.action === 'priority') {
+      const next = task.priority === 'Low' ? 'Medium' : task.priority === 'Medium' ? 'High' : 'Low';
+      runTaskAction('updateTaskPriority', task.task_id, 'Priority updated.', next);
+    }
+    if (button.dataset.action === 'delete') {
+      openConfirm('Delete task', 'Delete "' + task.title + '"? This cannot be undone.', () => {
+        runTaskAction('deleteTask', task.task_id, 'Task deleted.');
+      }, 'Delete');
+    }
+  }
+
+  function openTaskModal(task) {
+    document.getElementById('taskModalTitle').textContent = task ? 'Edit task' : 'New task';
+    document.getElementById('taskId').value = task ? task.task_id : '';
+    document.getElementById('taskTitle').value = task ? task.title : '';
+    document.getElementById('taskDescription').value = task ? task.description : '';
+    document.getElementById('taskPriority').value = task ? task.priority : 'Medium';
+    document.getElementById('taskStatus').value = task ? task.status : 'Pending';
+    document.getElementById('taskDueDate').value = task ? (task.due_date || '') : '';
+    document.getElementById('taskModal').classList.remove('hidden');
+    document.getElementById('taskTitle').focus();
+  }
+
+  function closeTaskModal() {
+    document.getElementById('taskModal').classList.add('hidden');
+  }
+
+  function saveTask(event) {
+    event.preventDefault();
+    const payload = {
+      task_id: document.getElementById('taskId').value,
+      title: document.getElementById('taskTitle').value,
+      description: document.getElementById('taskDescription').value,
+      priority: document.getElementById('taskPriority').value,
+      status: document.getElementById('taskStatus').value,
+      due_date: document.getElementById('taskDueDate').value
+    };
+    const isEdit = Boolean(payload.task_id);
+    runServer(isEdit ? 'updateTask' : 'createTask', [payload], () => {
+      closeTaskModal();
+      loadTasks();
+    });
+  }
+
+  function runTaskAction(functionName, taskId, fallbackMessage, extraArg) {
+    const args = extraArg === undefined ? [taskId] : [taskId, extraArg];
+    runServer(functionName, args, loadTasks, fallbackMessage);
+  }
+
+  function loadHabits() {
+    setLoading(true);
+    google.script.run
+      .withSuccessHandler((result) => {
+        setLoading(false);
+        if (!result || !result.success) {
+          document.getElementById('habitsList').innerHTML = '<div class="empty">' + escapeHtml((result && result.message) || 'Unable to load habits.') + '</div>';
+          return;
+        }
+        state.habits = result.data;
+        renderHabits(result.data);
+      })
+      .withFailureHandler((error) => {
+        setLoading(false);
+        document.getElementById('habitsList').innerHTML = '<div class="empty">' + escapeHtml(error.message || 'Unable to load habits.') + '</div>';
+      })
+      .getHabitTrackerData({
+        month: document.getElementById('habitMonth').value,
+        includeArchived: document.getElementById('habitShowArchived').checked
+      });
+  }
+
+  function renderHabits(data) {
+    const habits = (data && data.habits) || [];
+    const list = document.getElementById('habitsList');
+    if (!habits.length) {
+      list.innerHTML = '<div class="empty">No habits yet. Create one to start tracking.</div>';
+    } else {
+      list.innerHTML = habits.map((habit) => {
+        return (
+          '<article class="habit-item' + (habit.is_active ? '' : ' archived') + '" data-id="' + escapeHtml(habit.habit_id) + '">' +
+            '<div class="task-top">' +
+              '<div class="task-title">' + escapeHtml(habit.name) + '</div>' +
+              '<div class="task-meta">' +
+                '<span class="badge">' + escapeHtml(habit.category) + '</span>' +
+                '<span class="badge">' + escapeHtml(habit.target_frequency) + '</span>' +
+                '<span class="badge">' + escapeHtml(String(habit.streak)) + ' streak</span>' +
+                '<span class="badge">' + escapeHtml(String(habit.completionRate)) + '%</span>' +
+              '</div>' +
+            '</div>' +
+            '<div class="muted">' + escapeHtml(habit.description || 'No description') + '</div>' +
+            '<div class="task-actions">' +
+              (habit.is_active ? '<button class="check-button' + (habit.completedToday ? ' done' : '') + '" data-action="toggle" type="button">' + (habit.completedToday ? '✓' : '') + '</button>' : '') +
+              '<button class="small-button" data-action="edit" type="button">Edit</button>' +
+              (habit.is_active
+                ? '<button class="small-button" data-action="archive" type="button">Archive</button>'
+                : '<button class="small-button" data-action="restore" type="button">Restore</button>') +
+            '</div>' +
+          '</article>'
+        );
+      }).join('');
+    }
+
+    renderHabitWeek(data);
+    renderHabitMonth(data);
+  }
+
+  function renderHabitWeek(data) {
+    const target = document.getElementById('habitWeek');
+    const weekly = (data && data.weekly) || [];
+    const dates = (data && data.weekDates) || [];
+    if (!weekly.length) {
+      target.innerHTML = '<div class="empty">No weekly habit data yet.</div>';
+      return;
+    }
+    const header = '<div class="week-row"><strong>Habit</strong>' + dates.map((date) => '<span class="muted">' + escapeHtml(date.slice(8)) + '</span>').join('') + '</div>';
+    target.innerHTML = header + weekly.map((row) => {
+      return '<div class="week-row"><span>' + escapeHtml(row.name) + '</span>' + row.days.map((day) => {
+        return '<button class="day-cell' + (day.completed ? ' done' : '') + '" data-habit="' + escapeHtml(row.habit_id) + '" data-date="' + escapeHtml(day.date) + '" type="button">' + (day.completed ? '✓' : '') + '</button>';
+      }).join('') + '</div>';
+    }).join('');
+  }
+
+  function renderHabitMonth(data) {
+    const target = document.getElementById('habitMonthCalendar');
+    const days = (data && data.monthly && data.monthly.days) || [];
+    if (!days.length) {
+      target.innerHTML = '<div class="empty">No monthly habit data yet.</div>';
+      return;
+    }
+    target.innerHTML = days.map((day) => {
+      const done = day.completedCount > 0;
+      return '<div class="month-cell' + (done ? ' done' : '') + '" title="' + escapeHtml(day.date) + '">' + escapeHtml(day.date.slice(8)) + '<span>' + escapeHtml(String(day.completedCount)) + '</span></div>';
+    }).join('');
+  }
+
+  function onHabitListClick(event) {
+    const button = event.target.closest('button[data-action]');
+    if (!button) return;
+    const item = button.closest('.habit-item');
+    const habit = ((state.habits && state.habits.habits) || []).find((entry) => entry.habit_id === item.dataset.id);
+    if (!habit) return;
+
+    if (button.dataset.action === 'edit') openHabitModal(habit);
+    if (button.dataset.action === 'toggle') {
+      runServer('toggleHabitLog', [{ habit_id: habit.habit_id, log_date: todayInput() }], loadHabits);
+    }
+    if (button.dataset.action === 'archive') {
+      openConfirm('Archive habit', 'Archive "' + habit.name + '"? You can restore it later.', () => {
+        runServer('archiveHabit', [habit.habit_id], loadHabits);
+      }, 'Archive');
+    }
+    if (button.dataset.action === 'restore') {
+      runServer('restoreHabit', [habit.habit_id], loadHabits);
+    }
+  }
+
+  function onHabitCalendarClick(event) {
+    const cell = event.target.closest('[data-habit][data-date]');
+    if (!cell) return;
+    runServer('toggleHabitLog', [{ habit_id: cell.dataset.habit, log_date: cell.dataset.date }], loadHabits);
+  }
+
+  function openHabitModal(habit) {
+    document.getElementById('habitModalTitle').textContent = habit ? 'Edit habit' : 'New habit';
+    document.getElementById('habitId').value = habit ? habit.habit_id : '';
+    document.getElementById('habitName').value = habit ? habit.name : '';
+    document.getElementById('habitDescription').value = habit ? habit.description : '';
+    document.getElementById('habitCategory').value = habit ? habit.category : 'Personal';
+    document.getElementById('habitFrequency').value = habit ? habit.target_frequency : 'Daily';
+    document.getElementById('habitModal').classList.remove('hidden');
+    document.getElementById('habitName').focus();
+  }
+
+  function closeHabitModal() {
+    document.getElementById('habitModal').classList.add('hidden');
+  }
+
+  function saveHabit(event) {
+    event.preventDefault();
+    const payload = {
+      habit_id: document.getElementById('habitId').value,
+      name: document.getElementById('habitName').value,
+      description: document.getElementById('habitDescription').value,
+      category: document.getElementById('habitCategory').value,
+      target_frequency: document.getElementById('habitFrequency').value
+    };
+    runServer(payload.habit_id ? 'updateHabit' : 'createHabit', [payload], () => {
+      closeHabitModal();
+      loadHabits();
+    });
+  }
+
+  function loadExpenses() {
+    setLoading(true);
+    google.script.run
+      .withSuccessHandler((result) => {
+        setLoading(false);
+        if (!result || !result.success) {
+          document.getElementById('expensesList').innerHTML = '<div class="empty">' + escapeHtml((result && result.message) || 'Unable to load expenses.') + '</div>';
+          return;
+        }
+        state.expenses = result.data;
+        renderExpenses(result.data);
+      })
+      .withFailureHandler((error) => {
+        setLoading(false);
+        document.getElementById('expensesList').innerHTML = '<div class="empty">' + escapeHtml(error.message || 'Unable to load expenses.') + '</div>';
+      })
+      .getExpenseTrackerData({
+        month: document.getElementById('expenseMonth').value,
+        query: document.getElementById('expenseSearch').value,
+        type: document.getElementById('expenseTypeFilter').value,
+        category: document.getElementById('expenseCategoryFilter').value
+      });
+  }
+
+  function renderExpenses(data) {
+    const summary = (data && data.summary) || {};
+    document.getElementById('expenseSummary').innerHTML = [
+      ['Income', money(summary.income)],
+      ['Expenses', money(summary.expenses)],
+      ['Balance', money(summary.balance)],
+      ["Today's expenses", money(summary.todayExpenses)]
+    ].map((card) => {
+      return '<article class="card stat-card"><span class="muted">' + escapeHtml(card[0]) + '</span><strong>' + escapeHtml(card[1]) + '</strong></article>';
+    }).join('');
+
+    renderChart('expenseCompareChart', data.comparison, true);
+    renderChart('expenseBreakdownChart', data.breakdown, true);
+
+    const rows = (data && data.records) || [];
+    const target = document.getElementById('expensesList');
+    if (!rows.length) {
+      target.innerHTML = '<div class="empty">No transactions for this month.</div>';
+      return;
+    }
+    target.innerHTML = rows.map((entry) => {
+      const amountClass = entry.type === 'Income' ? 'amount-income' : 'amount-expense';
+      return (
+        '<article class="expense-item" data-id="' + escapeHtml(entry.expense_id) + '">' +
+          '<div class="task-top">' +
+            '<div class="task-title">' + escapeHtml(entry.description || entry.category) + '</div>' +
+            '<strong class="' + amountClass + '">' + escapeHtml((entry.type === 'Income' ? '+' : '-') + money(entry.amount)) + '</strong>' +
+          '</div>' +
+          '<div class="task-meta muted">' + escapeHtml(entry.date) + ' · ' + escapeHtml(entry.category) + ' · ' + escapeHtml(entry.type) + '</div>' +
+          '<div class="task-actions">' +
+            '<button class="small-button" data-action="edit" type="button">Edit</button>' +
+            '<button class="small-button" data-action="delete" type="button">Delete</button>' +
+          '</div>' +
+        '</article>'
+      );
+    }).join('');
+  }
+
+  function onExpenseListClick(event) {
+    const button = event.target.closest('button[data-action]');
+    if (!button) return;
+    const item = button.closest('.expense-item');
+    const entry = ((state.expenses && state.expenses.records) || []).find((row) => row.expense_id === item.dataset.id);
+    if (!entry) return;
+    if (button.dataset.action === 'edit') openExpenseModal(entry);
+    if (button.dataset.action === 'delete') {
+      openConfirm('Delete transaction', 'Delete this ' + entry.type.toLowerCase() + ' of ' + money(entry.amount) + '?', () => {
+        runServer('deleteExpense', [entry.expense_id], loadExpenses);
+      }, 'Delete');
+    }
+  }
+
+  function openExpenseModal(entry) {
+    document.getElementById('expenseModalTitle').textContent = entry ? 'Edit transaction' : 'New transaction';
+    document.getElementById('expenseId').value = entry ? entry.expense_id : '';
+    document.getElementById('expenseType').value = entry ? entry.type : 'Expense';
+    document.getElementById('expenseAmount').value = entry ? entry.amount : '';
+    document.getElementById('expenseDate').value = entry ? entry.date : todayInput();
+    document.getElementById('expenseCategory').value = entry ? entry.category : 'Other';
+    document.getElementById('expenseDescription').value = entry ? entry.description : '';
+    document.getElementById('expenseModal').classList.remove('hidden');
+    document.getElementById('expenseAmount').focus();
+  }
+
+  function closeExpenseModal() {
+    document.getElementById('expenseModal').classList.add('hidden');
+  }
+
+  function saveExpense(event) {
+    event.preventDefault();
+    const payload = {
+      expense_id: document.getElementById('expenseId').value,
+      type: document.getElementById('expenseType').value,
+      amount: document.getElementById('expenseAmount').value,
+      date: document.getElementById('expenseDate').value,
+      category: document.getElementById('expenseCategory').value,
+      description: document.getElementById('expenseDescription').value
+    };
+    runServer(payload.expense_id ? 'updateExpense' : 'createExpense', [payload], () => {
+      closeExpenseModal();
+      loadExpenses();
+    });
+  }
+
+  function loadJournal() {
+    setLoading(true);
+    google.script.run
+      .withSuccessHandler((result) => {
+        setLoading(false);
+        if (!result || !result.success) {
+          document.getElementById('journalList').innerHTML = '<div class="empty">' + escapeHtml((result && result.message) || 'Unable to load journal.') + '</div>';
+          return;
+        }
+        state.journal = result.data;
+        renderJournal(result.data);
+      })
+      .withFailureHandler((error) => {
+        setLoading(false);
+        document.getElementById('journalList').innerHTML = '<div class="empty">' + escapeHtml(error.message || 'Unable to load journal.') + '</div>';
+      })
+      .getJournalData({
+        query: document.getElementById('journalSearch').value,
+        mood: document.getElementById('journalMoodFilter').value,
+        month: document.getElementById('journalMonth').value,
+        monthOnly: document.getElementById('journalMonthOnly').checked
+      });
+  }
+
+  function renderJournal(data) {
+    const overview = (data && data.overview) || {};
+    document.getElementById('journalOverview').innerHTML = [
+      ['Entries this month', overview.totalEntries || 0],
+      ['Days written', overview.daysWritten || 0]
+    ].map((card) => {
+      return '<article class="card stat-card"><span class="muted">' + escapeHtml(card[0]) + '</span><strong>' + escapeHtml(String(card[1])) + '</strong></article>';
+    }).join('');
+
+    renderChart('journalMoodChart', overview.moods || []);
+    const days = overview.days || [];
+    document.getElementById('journalMonthCalendar').innerHTML = days.map((day) => {
+      return '<div class="month-cell' + (day.count ? ' done' : '') + '" title="' + escapeHtml(day.date) + '">' + escapeHtml(day.date.slice(8)) + '</div>';
+    }).join('') || '<div class="empty">No monthly journal data yet.</div>';
+
+    const entries = (data && data.entries) || [];
+    const target = document.getElementById('journalList');
+    if (!entries.length) {
+      target.innerHTML = '<div class="empty">No journal entries match the current filters.</div>';
+      return;
+    }
+    target.innerHTML = entries.map((entry) => {
+      return (
+        '<article class="journal-item" data-id="' + escapeHtml(entry.journal_id) + '">' +
+          '<div class="task-top">' +
+            '<div class="task-title">' + escapeHtml(entry.title) + '</div>' +
+            '<div class="task-meta"><span class="badge">' + escapeHtml(entry.mood) + '</span><span class="muted">' + escapeHtml(entry.date) + '</span></div>' +
+          '</div>' +
+          '<div class="journal-content">' + escapeHtml(entry.content) + '</div>' +
+          '<div class="task-actions">' +
+            '<button class="small-button" data-action="edit" type="button">Edit</button>' +
+            '<button class="small-button" data-action="delete" type="button">Delete</button>' +
+          '</div>' +
+        '</article>'
+      );
+    }).join('');
+  }
+
+  function onJournalListClick(event) {
+    const button = event.target.closest('button[data-action]');
+    if (!button) return;
+    const item = button.closest('.journal-item');
+    const entry = ((state.journal && state.journal.entries) || []).find((row) => row.journal_id === item.dataset.id);
+    if (!entry) return;
+    if (button.dataset.action === 'edit') openJournalModal(entry);
+    if (button.dataset.action === 'delete') {
+      openConfirm('Delete entry', 'Delete "' + entry.title + '"? This cannot be undone.', () => {
+        runServer('deleteJournalEntry', [entry.journal_id], loadJournal);
+      }, 'Delete');
+    }
+  }
+
+  function openJournalModal(entry) {
+    document.getElementById('journalModalTitle').textContent = entry ? 'Edit entry' : 'New entry';
+    document.getElementById('journalId').value = entry ? entry.journal_id : '';
+    document.getElementById('journalDate').value = entry ? entry.date : todayInput();
+    document.getElementById('journalMood').value = entry ? entry.mood : 'Neutral';
+    document.getElementById('journalTitle').value = entry ? entry.title : '';
+    document.getElementById('journalContent').value = entry ? entry.content : '';
+    document.getElementById('journalModal').classList.remove('hidden');
+    document.getElementById('journalTitle').focus();
+  }
+
+  function closeJournalModal() {
+    document.getElementById('journalModal').classList.add('hidden');
+  }
+
+  function saveJournal(event) {
+    event.preventDefault();
+    const payload = {
+      journal_id: document.getElementById('journalId').value,
+      date: document.getElementById('journalDate').value,
+      mood: document.getElementById('journalMood').value,
+      title: document.getElementById('journalTitle').value,
+      content: document.getElementById('journalContent').value
+    };
+    runServer(payload.journal_id ? 'updateJournalEntry' : 'createJournalEntry', [payload], () => {
+      closeJournalModal();
+      loadJournal();
+    });
+  }
+
+  function runServer(functionName, args, onSuccess, fallbackMessage) {
+    setLoading(true);
+    const runner = google.script.run
+      .withSuccessHandler((result) => {
+        setLoading(false);
+        if (!result || !result.success) {
+          showToast((result && result.message) || fallbackMessage || 'Action failed.', 'error');
+          return;
+        }
+        showToast(result.message || fallbackMessage || 'Saved.', 'success');
+        if (onSuccess) onSuccess(result);
+      })
+      .withFailureHandler((error) => {
+        setLoading(false);
+        showToast(error.message || fallbackMessage || 'Action failed.', 'error');
+      });
+    runner[functionName].apply(runner, args || []);
+  }
+
+  function openConfirm(title, message, action, confirmLabel) {
+    state.confirmAction = action;
+    document.getElementById('confirmTitle').textContent = title;
+    document.getElementById('confirmMessage').textContent = message;
+    document.getElementById('confirmOk').textContent = confirmLabel || 'Confirm';
+    document.getElementById('confirmModal').classList.remove('hidden');
+  }
+
+  function closeConfirm() {
+    state.confirmAction = null;
+    document.getElementById('confirmModal').classList.add('hidden');
   }
 
   function loadGeminiStatus() {
@@ -214,12 +786,22 @@
 
   function setLoading(isLoading) {
     document.getElementById('loading').classList.toggle('hidden', !isLoading);
+    document.body.setAttribute('aria-busy', isLoading ? 'true' : 'false');
   }
 
   function showBanner(message, type) {
     const banner = document.getElementById('banner');
     banner.textContent = message;
     banner.className = 'banner ' + (type || '');
+  }
+
+  function showToast(message, type) {
+    const toast = document.getElementById('toast');
+    toast.textContent = message;
+    toast.className = 'toast ' + (type || '');
+    toast.classList.remove('hidden');
+    clearTimeout(showToast.timer);
+    showToast.timer = setTimeout(() => toast.classList.add('hidden'), 2800);
   }
 
   function escapeHtml(value) {

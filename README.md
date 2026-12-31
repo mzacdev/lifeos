@@ -634,11 +634,11 @@ Development must be performed incrementally.
 
 ## Phase 2 – Core Modules
 
-- [ ] Task Manager CRUD.
-- [ ] Habit Tracker CRUD.
-- [ ] Habit completion tracking.
-- [ ] Expense Tracker CRUD.
-- [ ] Daily Journal CRUD.
+- [x] Task Manager CRUD.
+- [x] Habit Tracker CRUD.
+- [x] Habit completion tracking.
+- [x] Expense Tracker CRUD.
+- [x] Daily Journal CRUD.
 
 ## Phase 3 – Gemini AI
 

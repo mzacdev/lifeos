@@ -1,5 +1,105 @@
-<div class="card placeholder">
-  <h2>Expense Tracker</h2>
-  <p class="page-copy">Income and expenses will be stored in MYR on the EXPENSES sheet.</p>
+<div class="module-header">
+  <div>
+    <h2>Expense Tracker</h2>
+    <p class="page-copy">Record income and expenses in MYR from actual transactions.</p>
+  </div>
+  <button class="primary-button" id="newExpenseButton" type="button">New transaction</button>
+</div>
+
+<div class="card filters">
+  <label>
+    Month
+    <input type="month" id="expenseMonth" />
+  </label>
+  <label>
+    Search
+    <input type="search" id="expenseSearch" placeholder="Search description or category" />
+  </label>
+  <label>
+    Type
+    <select id="expenseTypeFilter">
+      <option value="">All types</option>
+      <option value="Income">Income</option>
+      <option value="Expense">Expense</option>
+    </select>
+  </label>
+  <label>
+    Category
+    <select id="expenseCategoryFilter">
+      <option value="">All categories</option>
+      <option>Food</option>
+      <option>Transportation</option>
+      <option>Shopping</option>
+      <option>Bills</option>
+      <option>Entertainment</option>
+      <option>Health</option>
+      <option>Education</option>
+      <option>Other</option>
+    </select>
+  </label>
+</div>
+
+<div class="stats-grid" id="expenseSummary"></div>
+
+<div class="two-col">
+  <article class="card">
+    <h2>Income vs expenses</h2>
+    <div id="expenseCompareChart" class="chart"></div>
+  </article>
+  <article class="card">
+    <h2>Expense breakdown</h2>
+    <div id="expenseBreakdownChart" class="chart"></div>
+  </article>
+</div>
+
+<div class="card">
+  <h2>Transactions</h2>
   <div id="expensesList" class="stack"></div>
+</div>
+
+<div class="modal hidden" id="expenseModal" role="dialog" aria-modal="true" aria-labelledby="expenseModalTitle">
+  <div class="modal-card">
+    <h2 id="expenseModalTitle">New transaction</h2>
+    <form id="expenseForm" class="form-grid">
+      <input type="hidden" id="expenseId" />
+      <div class="form-row">
+        <label>
+          Type
+          <select id="expenseType">
+            <option selected>Expense</option>
+            <option>Income</option>
+          </select>
+        </label>
+        <label>
+          Amount (RM)
+          <input type="number" id="expenseAmount" min="0.01" step="0.01" required />
+        </label>
+        <label>
+          Date
+          <input type="date" id="expenseDate" required />
+        </label>
+      </div>
+      <label>
+        Category
+        <select id="expenseCategory">
+          <option>Food</option>
+          <option>Transportation</option>
+          <option>Shopping</option>
+          <option>Bills</option>
+          <option>Entertainment</option>
+          <option>Health</option>
+          <option>Education</option>
+          <option selected>Other</option>
+        </select>
+      </label>
+      <label>
+        Description
+        <input type="text" id="expenseDescription" maxlength="200" />
+      </label>
+      <div class="modal-actions">
+        <button class="ghost-button" type="button" id="cancelExpenseButton">Cancel</button>
+        <button class="primary-button" type="submit">Save transaction</button>
+      </div>
+    </form>
+  </div>
 </div>
