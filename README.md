@@ -8,7 +8,7 @@
 **Database:** Google Sheets  
 **AI Engine:** Google Gemini API  
 **Deployment:** Google Apps Script Web App  
-**Repository:** GitHub
+**Repository:** [github.com/mzacdev/lifeos](https://github.com/mzacdev/lifeos)
 
 ---
 
@@ -32,6 +32,14 @@ The primary objective is to create a lightweight, responsive, modular, and intel
 6. Easy deployment and version control through GitHub.
 7. AI-assisted personal productivity.
 8. Personal use only.
+
+## Current Status
+
+Phases 1–3 are implemented in source: foundation, core modules, and the Gemini assistant.
+
+Phase 4 stays optional for later work.
+
+Phase 5 quality work has started. CRUD, integrity, error handling, layouts, and security have been reviewed. Known defects and an updated production deployment are still open. See [Section 12](#12-development-roadmap).
 
 ---
 
@@ -100,6 +108,8 @@ The system follows a modular architecture.
                   DRIVE    CALENDAR    EMAIL
 ```
 
+Drive is currently used to locate or create `LifeOS_Database`. Calendar and Gmail remain future integrations.
+
 ## Architectural Requirements
 
 - Frontend must communicate with Apps Script backend using `google.script.run`.
@@ -115,7 +125,7 @@ The system follows a modular architecture.
 
 # 4. Project Folder Structure
 
-Maintain the following structure:
+Current repository layout:
 
 ```text
 lifeos/
@@ -125,24 +135,21 @@ lifeos/
 │       └── deploy.yml
 │
 ├── src/
-│   │
+│   ├── appsscript.json
 │   ├── Code.gs
 │   ├── Config.gs
 │   ├── Database.gs
 │   ├── Auth.gs
 │   ├── Utils.gs
-│   │
 │   ├── Dashboard.gs
 │   ├── TaskManager.gs
 │   ├── HabitTracker.gs
 │   ├── ExpenseTracker.gs
 │   ├── Journal.gs
 │   ├── GeminiService.gs
-│   │
 │   ├── Index.html
 │   ├── Styles.html
 │   ├── Scripts.html
-│   │
 │   └── modules/
 │       ├── Tasks.html
 │       ├── Habits.html
@@ -150,27 +157,29 @@ lifeos/
 │       ├── Journal.html
 │       └── AI.html
 │
-├── appsscript.json
-├── .clasp.json
+├── .clasp.json.example
+├── .claspignore
 ├── .gitignore
 └── README.md
 ```
 
-Note: Google Apps Script HTML partials should be included through the Apps Script HTML Service. The `src` directory is the local development organization; configure clasp's `rootDir` accordingly.
+clasp uses `rootDir: "src"`, so `src/appsscript.json` is the Apps Script manifest.
+
+HTML partials are included through Apps Script HTML Service. Copy `.clasp.json.example` to `.clasp.json` locally and insert the Script ID. `.clasp.json` is gitignored.
 
 ---
 
 # 5. Database Design
 
-Google Sheets will act as the primary database.
+Google Sheets acts as the primary database.
 
-The application must automatically initialize its database using a setup function.
+The application automatically initializes its database using a setup function.
 
 Database spreadsheet name:
 
 `LifeOS_Database`
 
-The system must create the following worksheets.
+The system creates the following worksheets.
 
 ## 5.1 TASKS
 
@@ -237,6 +246,8 @@ The system must create the following worksheets.
 |---|---|
 | key | Configuration key |
 | value | Configuration value |
+
+Current keys include `schema_version`, `timezone`, `currency`, and `initialized_at`.
 
 ## Database Rules
 
@@ -308,6 +319,7 @@ Features:
 - Create habits.
 - Edit habits.
 - Archive habits.
+- Restore archived habits.
 - Daily completion tracking.
 - Weekly completion overview.
 - Monthly habit calendar.
@@ -322,6 +334,8 @@ Suggested habit categories:
 - Productivity
 - Personal
 - Financial
+
+Habits are archived rather than hard-deleted. Existing habit logs stay in `HABIT_LOGS`.
 
 ## Module 4: Expense Tracker
 
@@ -405,6 +419,8 @@ Example prompts:
 
 "Help me plan tomorrow based on my pending tasks."
 
+The assistant is read-only. It returns advice in the UI and does not write records to Sheets.
+
 ## Gemini Integration Rules
 
 - Use Gemini API through Google Apps Script backend.
@@ -416,6 +432,8 @@ Example prompts:
 - Do not send unnecessary personal information.
 - Do not allow AI responses to directly modify database records without explicit user confirmation.
 - Do not assume a particular Gemini model is always available. Make the model configurable through Script Properties.
+
+If `GEMINI_MODEL` is empty, the backend falls back to `gemini-3.5-flash-lite`.
 
 ---
 
@@ -484,6 +502,15 @@ Requirements:
 - Avoid storing unnecessary sensitive personal information.
 - Validate all backend operations.
 
+Required web app deployment settings:
+
+- **Execute as:** Me
+- **Who has access:** Only myself
+
+`src/appsscript.json` sets `executeAs` to `USER_DEPLOYING` and `access` to `MYSELF`.
+
+Owner-only access depends on that Google deployment control. Google sign-in on an **Only myself** web app is the login for this personal app. Under `USER_DEPLOYING`, Apps Script often cannot see the visitor email, so the server identity check is a backup beside **Only myself**.
+
 Important:
 
 Apps Script deployment permissions and Google Workspace administrator policies may affect identity access and authorization.
@@ -510,6 +537,8 @@ Future integrations:
 - Store exported reports.
 - Backup database information.
 - Export monthly reports.
+
+Current Drive use is limited to finding or creating the `LifeOS_Database` spreadsheet.
 
 ## Gmail
 
@@ -577,11 +606,35 @@ Do not expose internal stack traces or credentials to frontend users.
 
 ---
 
-# 11. GitHub & Deployment
+# 11. Setup, GitHub & Deployment
+
+## First-time setup
+
+1. Create an Apps Script project named `LifeOS`.
+2. Enable the Apps Script API.
+3. Install Node.js and `npm install -g @google/clasp`.
+4. Run `clasp login`.
+5. Copy `.clasp.json.example` to `.clasp.json` and set the Script ID.
+6. Run `clasp push`.
+7. In Apps Script, deploy as a Web app with **Execute as: Me** and **Who has access: Only myself**.
+8. Open the web app once and confirm `LifeOS_Database` appears in Drive.
+
+## Script Properties
+
+Set these in Apps Script: Project Settings → Script Properties.
+
+| Property | Purpose |
+|---|---|
+| `GEMINI_API_KEY` | Gemini API key. Required for the assistant. |
+| `GEMINI_MODEL` | Optional model name. Defaults to `gemini-3.5-flash-lite`. |
+| `LIFEOS_SPREADSHEET_ID` | Set automatically after database initialization. |
+| `OWNER_EMAIL` | Set automatically when Apps Script can read the owner email. |
+
+Never put the Gemini key in frontend files, README, or GitHub.
+
+## clasp commands
 
 Use Google clasp to synchronize local source code with Google Apps Script.
-
-Development commands:
 
 ```bash
 npm install -g @google/clasp
@@ -597,7 +650,11 @@ clasp deployments
 clasp deploy
 ```
 
-Git workflow:
+`clasp push` updates the project HEAD. A versioned production deployment must be created or updated with `clasp deploy`.
+
+The `/dev` URL follows the latest pushed HEAD. A versioned web app URL stays on its pinned version until it is redeployed.
+
+## Git workflow
 
 ```bash
 git add .
@@ -605,16 +662,24 @@ git commit -m "Implement task manager"
 git push origin main
 ```
 
-Deployment requirements:
+## Optional GitHub Actions deploy
+
+`.github/workflows/deploy.yml` can push source with clasp on manual `workflow_dispatch`. It requires these repository secrets:
+
+- `CLASPRC_JSON`
+- `CLASP_JSON`
+
+## Deployment requirements
 
 - Maintain GitHub as the source of truth.
 - Do not manually edit deployed production code.
 - Test changes before deployment.
 - Use a separate development Apps Script project if necessary.
 - Never commit `.clasprc.json`.
+- Never commit `.clasp.json` when it contains the Script ID.
 - Never commit API keys.
 - Protect production deployment credentials.
-- Keep deployment IDs and Script IDs out of public documentation.
+- Keep deployment IDs, Script IDs, and spreadsheet IDs out of public documentation.
 
 ---
 
@@ -626,7 +691,7 @@ Development must be performed incrementally.
 
 - [x] Initialize project structure.
 - [x] Configure clasp.
-- [ ] Configure GitHub repository.
+- [x] Configure GitHub repository.
 - [x] Create database initialization.
 - [x] Implement database helper functions.
 - [x] Create application layout.
@@ -642,12 +707,14 @@ Development must be performed incrementally.
 
 ## Phase 3 – Gemini AI
 
-- [ ] Configure Gemini API.
-- [ ] Implement secure API integration.
-- [ ] Build AI assistant interface.
-- [ ] Add task analysis.
-- [ ] Add financial analysis.
-- [ ] Add productivity recommendations.
+- [x] Configure Gemini API.
+- [x] Implement secure API integration.
+- [x] Build AI assistant interface.
+- [x] Add task analysis.
+- [x] Add financial analysis.
+- [x] Add productivity recommendations.
+
+The assistant reads relevant task, habit, expense, and journal summaries on the server. Live Gemini replies still need a signed-in check after the key is stored in Script Properties.
 
 ## Phase 4 – Google Integrations
 
@@ -657,13 +724,37 @@ Development must be performed incrementally.
 
 ## Phase 5 – Quality & Deployment
 
-- [ ] Test all CRUD operations.
-- [ ] Test database integrity.
-- [ ] Test responsive layouts.
-- [ ] Test error handling.
-- [ ] Review security.
+- [x] Test all CRUD operations.
+- [x] Test database integrity.
+- [x] Test responsive layouts.
+- [x] Test error handling.
+- [x] Review security.
 - [ ] Deploy production Web App.
-- [ ] Update documentation.
+- [x] Update documentation.
+
+CRUD, integrity, validation, and most layouts passed on a local preview of the real frontend and Apps Script files. The signed-in Google web app was not clicked during that pass.
+
+A versioned Live web app exists, and it is still behind the current source. Push with clasp, then redeploy the production web app after remaining fixes.
+
+## Known issues
+
+These items remain open before v1 can be called complete:
+
+1. Dashboard task counts follow the date filter. The default range is the first of the current month through today, so tasks due outside that window drop out of the totals.
+2. When Sheets returns a datetime as a `Date`, `readSheetObjects_` formats it as `yyyy-MM-dd`. `created_at` and `updated_at` can lose the time portion, which can affect recent-activity order.
+3. The Habits weekly overview overflows a 390px phone viewport. The page grows sideways instead of scrolling inside the week card.
+4. The first paint title is `Dashboards` until a nav item is clicked.
+5. Server authorization can fail open when Apps Script does not return a visitor email. Keep the web app on **Only myself**.
+6. The web app currently allows embedding with `XFrameOptionsMode.ALLOWALL`.
+
+Smaller notes: the mobile drawer has no backdrop, Refresh stays visible beside the open drawer, and dashboard monthly finance stats always use the current calendar month while task stats use the date filter.
+
+## Remaining v1 work
+
+- Fix the known issues above.
+- Confirm Gemini answers on the signed-in web app.
+- Redeploy the production Web App from current source, still restricted to the owner.
+- Commit and push remaining local source, including the Gemini assistant, if those files are not yet on GitHub.
 
 ---
 
@@ -749,6 +840,8 @@ LifeOS v1.0.0 is considered complete when:
 - The application works on desktop and mobile.
 - Source code is maintained in GitHub.
 - Deployment through clasp is working.
+
+v1 remains open until the known issues in Section 12 are resolved and the production deployment matches current source.
 
 ---
 

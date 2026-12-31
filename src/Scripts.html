@@ -37,6 +37,7 @@
     bindHabitUi();
     bindExpenseUi();
     bindJournalUi();
+    bindAiUi();
     document.getElementById('confirmCancel').addEventListener('click', closeConfirm);
     document.getElementById('confirmOk').addEventListener('click', () => {
       const action = state.confirmAction;
@@ -762,6 +763,16 @@
     document.getElementById('confirmModal').classList.add('hidden');
   }
 
+  function bindAiUi() {
+    document.getElementById('aiForm').addEventListener('submit', askAssistant);
+    document.getElementById('aiPromptRow').addEventListener('click', (event) => {
+      const button = event.target.closest('button[data-prompt]');
+      if (!button) return;
+      document.getElementById('aiPrompt').value = button.dataset.prompt;
+      askAssistant(event);
+    });
+  }
+
   function loadGeminiStatus() {
     google.script.run
       .withSuccessHandler((result) => {
@@ -771,13 +782,36 @@
           return;
         }
         target.textContent = result.data.configured
-          ? 'Gemini API key is stored in Script Properties.'
+          ? 'Using ' + (result.data.model || 'gemini-3.5-flash-lite') + '. Answers stay read-only until you confirm any change.'
           : 'Add GEMINI_API_KEY and GEMINI_MODEL in Apps Script Script Properties.';
       })
       .withFailureHandler((error) => {
         document.getElementById('aiStatus').textContent = error.message || 'Unable to check Gemini.';
       })
       .getGeminiStatus();
+  }
+
+  function askAssistant(event) {
+    event.preventDefault();
+    const prompt = document.getElementById('aiPrompt').value;
+    setLoading(true);
+    google.script.run
+      .withSuccessHandler((result) => {
+        setLoading(false);
+        const target = document.getElementById('aiAnswer');
+        if (!result || !result.success) {
+          target.textContent = (result && result.message) || 'Unable to get an assistant response.';
+          showToast(target.textContent, 'error');
+          return;
+        }
+        target.textContent = result.data.answer || '';
+      })
+      .withFailureHandler((error) => {
+        setLoading(false);
+        document.getElementById('aiAnswer').textContent = error.message || 'Unable to get an assistant response.';
+        showToast(error.message || 'Unable to get an assistant response.', 'error');
+      })
+      .askGemini({ prompt: prompt });
   }
 
   function money(value) {
