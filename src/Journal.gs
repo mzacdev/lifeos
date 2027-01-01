@@ -3,9 +3,18 @@ var JOURNAL_MOODS = ['Happy', 'Productive', 'Neutral', 'Tired', 'Stressed', 'Mot
 function getJournalData(filters) {
   try {
     assertAuthorized_();
-    initializeDatabase_();
+    ensureDatabaseReady_();
 
     filters = filters || {};
+    return withDataCacheMode_(filters, function () {
+      return loadJournalData_(filters);
+    });
+  } catch (error) {
+    return handleError_(error);
+  }
+}
+
+function loadJournalData_(filters) {
     var query = sanitizeText_(filters.query, 120).toLowerCase();
     var mood = sanitizeText_(filters.mood, 40);
     var month = isValidMonthKey_(filters.month) ? filters.month : monthKey_(today_());
@@ -36,9 +45,6 @@ function getJournalData(filters) {
       entries: visible,
       overview: buildJournalOverview_(monthEntries, month)
     });
-  } catch (error) {
-    return handleError_(error);
-  }
 }
 
 function createJournalEntry(payload) {

@@ -9,7 +9,9 @@
     calendar: null,
     settings: null,
     confirmAction: null,
-    deferredInstallPrompt: null
+    deferredInstallPrompt: null,
+    insight: null,
+    insightRequested: false
   };
 
   const titles = {
@@ -23,9 +25,25 @@
     settings: ['Settings', 'Optional Google integrations and backups.']
   };
 
+  const ICONS = {
+    tasks: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"/><path d="M4.5 6.5 6 8l2.5-3"/><path d="M4.5 12.5 6 14l2.5-3"/><path d="M4.5 18.5 6 20l2.5-3"/></svg>',
+    check: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5 9.5 17 19 7"/></svg>',
+    clock: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/></svg>',
+    habits: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/></svg>',
+    wallet: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18"/><path d="M8 14h3"/></svg>',
+    income: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5"/><path d="m7 10 5-5 5 5"/></svg>',
+    expense: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14"/><path d="m7 14 5 5 5-5"/></svg>',
+    balance: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19V9M10 19V5M16 19v-7M22 19H2"/></svg>',
+    calendar: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4M16 3v4M3 10h18"/></svg>',
+    spark: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 13.8 8.2 19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8L12 3Z"/></svg>',
+    inbox: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 13h4l2 3h4l2-3h4"/><path d="M4 13 6.5 5h11L20 13v6H4v-6Z"/></svg>'
+  };
+
   document.addEventListener('DOMContentLoaded', () => {
     bindUi();
     setDefaultFilters();
+    restoreSidebarState();
+    restoreSessionCache();
     bootstrap();
   });
 
@@ -33,12 +51,19 @@
     document.querySelectorAll('.nav-item').forEach((button) => {
       button.addEventListener('click', () => showView(button.dataset.view));
     });
-    document.getElementById('menuButton').addEventListener('click', () => {
-      document.getElementById('sidebar').classList.toggle('open');
-    });
-    document.getElementById('refreshButton').addEventListener('click', () => loadCurrentView());
+    document.getElementById('menuButton').addEventListener('click', toggleMobileSidebar);
+    document.getElementById('sidebarBackdrop').addEventListener('click', closeMobileSidebar);
+    document.getElementById('collapseSidebarButton').addEventListener('click', toggleCollapsedSidebar);
+    document.getElementById('refreshButton').addEventListener('click', () => loadCurrentView(true));
     bindHomeScreenUi();
     document.getElementById('applyFilters').addEventListener('click', () => loadDashboard());
+    document.querySelectorAll('[data-range]').forEach((button) => {
+      button.addEventListener('click', () => applyDatePreset(button.dataset.range));
+    });
+    document.querySelectorAll('[data-open-view]').forEach((button) => {
+      button.addEventListener('click', () => showView(button.dataset.openView));
+    });
+    document.getElementById('refreshInsightButton').addEventListener('click', () => loadDailyInsight(true));
     bindTaskUi();
     bindHabitUi();
     bindExpenseUi();
@@ -52,6 +77,62 @@
       closeConfirm();
       if (action) action();
     });
+    document.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape') {
+        closeMobileSidebar();
+        closeConfirm();
+      }
+    });
+    window.addEventListener('resize', () => {
+      if (!window.matchMedia('(max-width: 760px)').matches) closeMobileSidebar();
+    });
+  }
+
+  function restoreSidebarState() {
+    try {
+      if (localStorage.getItem('lifeos.sidebarCollapsed') === '1') {
+        document.getElementById('appShell').classList.add('sidebar-collapsed');
+      }
+    } catch (error) {
+      // Storage can be unavailable in some embedded web views.
+    }
+  }
+
+  function toggleCollapsedSidebar() {
+    const shell = document.getElementById('appShell');
+    shell.classList.toggle('sidebar-collapsed');
+    try {
+      localStorage.setItem('lifeos.sidebarCollapsed', shell.classList.contains('sidebar-collapsed') ? '1' : '0');
+    } catch (error) {
+      // Ignore storage failures.
+    }
+  }
+
+  function toggleMobileSidebar() {
+    const sidebar = document.getElementById('sidebar');
+    const open = !sidebar.classList.contains('open');
+    sidebar.classList.toggle('open', open);
+    document.getElementById('sidebarBackdrop').hidden = !open;
+    document.getElementById('menuButton').setAttribute('aria-expanded', open ? 'true' : 'false');
+  }
+
+  function closeMobileSidebar() {
+    document.getElementById('sidebar').classList.remove('open');
+    document.getElementById('sidebarBackdrop').hidden = true;
+    document.getElementById('menuButton').setAttribute('aria-expanded', 'false');
+  }
+
+  function applyDatePreset(range) {
+    const today = new Date();
+    let start = new Date(today.getFullYear(), today.getMonth(), 1);
+    if (range === 'today') start = new Date(today);
+    if (range === 'week') start = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 6);
+    document.getElementById('filterStart').value = toInputDate(start);
+    document.getElementById('filterEnd').value = toInputDate(today);
+    document.querySelectorAll('[data-range]').forEach((button) => {
+      button.classList.toggle('is-active', button.dataset.range === range);
+    });
+    loadDashboard();
   }
 
   function bindTaskUi() {
@@ -209,22 +290,61 @@
   }
 
   function bootstrap() {
-    setLoading(true);
-    google.script.run
-      .withSuccessHandler((result) => {
-        setLoading(false);
-        if (!result || !result.success) {
-          showBanner((result && result.message) || 'Unable to start LifeOS.', 'error');
-          return;
-        }
-        showBanner('Google database connected.', 'success');
-        loadDashboard();
-      })
-      .withFailureHandler((error) => {
-        setLoading(false);
-        showBanner(error.message || 'Unable to start LifeOS.', 'error');
-      })
-      .bootstrapApp();
+    renderDashboardSkeletons();
+    loadDashboard();
+  }
+
+  function readClientCache() {
+    try {
+      return JSON.parse(localStorage.getItem('lifeos.cache') || sessionStorage.getItem('lifeos.cache') || 'null');
+    } catch (error) {
+      return null;
+    }
+  }
+
+  function restoreSessionCache() {
+    try {
+      const cached = readClientCache();
+      if (!cached) return;
+      const startDate = document.getElementById('filterStart').value;
+      const endDate = document.getElementById('filterEnd').value;
+      const cachedRange = cached.dashboard && cached.dashboard.range;
+      const rangeMatches = !cachedRange || (cachedRange.startDate === startDate && cachedRange.endDate === endDate);
+      if (cached.dashboard && rangeMatches) {
+        state.dashboard = cached.dashboard;
+        renderDashboard(cached.dashboard);
+      }
+      if (cached.tasks) {
+        renderTodayPriorities(cached.tasks);
+      }
+      if (cached.habits) {
+        renderHabitProgress(cached.habits);
+        renderWeeklyProductivity(cached.habits);
+      }
+      if (cached.calendar) {
+        renderEventList('todayCalendarList', cached.calendar.todayEvents || [], 'No events today.');
+      }
+      if (cached.insight && cached.insightDate === todayInput()) {
+        state.insight = cached.insight;
+        const target = document.getElementById('geminiInsight');
+        target.className = 'insight-body md-content';
+        target.innerHTML = renderMarkdown(cached.insight);
+      }
+    } catch (error) {
+      // Ignore unreadable cache and load fresh data.
+    }
+  }
+
+  function saveSessionCache(partial) {
+    try {
+      const cached = readClientCache() || {};
+      const next = Object.assign(cached, partial);
+      const raw = JSON.stringify(next);
+      localStorage.setItem('lifeos.cache', raw);
+      sessionStorage.setItem('lifeos.cache', raw);
+    } catch (error) {
+      // Storage can be unavailable in embedded web views.
+    }
   }
 
   function showView(view) {
@@ -237,33 +357,33 @@
     });
     document.getElementById('pageTitle').textContent = titles[view][0];
     document.getElementById('pageSubtitle').textContent = titles[view][1];
-    document.getElementById('sidebar').classList.remove('open');
+    closeMobileSidebar();
     loadCurrentView();
   }
 
-  function loadCurrentView() {
+  function loadCurrentView(forceRefresh) {
     if (state.view === 'dashboard') {
-      loadDashboard();
+      loadDashboard(forceRefresh);
       return;
     }
     if (state.view === 'tasks') {
-      loadTasks();
+      loadTasks(forceRefresh);
       return;
     }
     if (state.view === 'habits') {
-      loadHabits();
+      loadHabits(forceRefresh);
       return;
     }
     if (state.view === 'expenses') {
-      loadExpenses();
+      loadExpenses(forceRefresh);
       return;
     }
     if (state.view === 'journal') {
-      loadJournal();
+      loadJournal(forceRefresh);
       return;
     }
     if (state.view === 'calendar') {
-      loadCalendar();
+      loadCalendar(forceRefresh);
       return;
     }
     if (state.view === 'settings') {
@@ -273,72 +393,285 @@
     if (state.view === 'ai') loadGeminiStatus();
   }
 
-  function loadDashboard() {
-    setLoading(true);
+  function loadDashboard(forceRefresh) {
+    if (!state.dashboard) {
+      renderDashboardSkeletons();
+    }
     const filters = {
       startDate: document.getElementById('filterStart').value,
-      endDate: document.getElementById('filterEnd').value
+      endDate: document.getElementById('filterEnd').value,
+      forceRefresh: forceRefresh === true
     };
     google.script.run
       .withSuccessHandler((result) => {
-        setLoading(false);
         if (!result || !result.success) {
           showBanner((result && result.message) || 'Unable to load dashboard.', 'error');
+          renderDashboardError((result && result.message) || 'Unable to load dashboard.');
+          applyDashboardExtras(null);
           return;
         }
         state.dashboard = result.data;
         renderDashboard(result.data);
-        loadTodayCalendar();
+        saveSessionCache({ dashboard: result.data });
+        applyDashboardExtras(result.data);
+        showBanner('Google database connected.', 'success');
+        document.body.setAttribute('aria-busy', 'false');
       })
       .withFailureHandler((error) => {
-        setLoading(false);
-        showBanner(error.message || 'Unable to load dashboard.', 'error');
+        const message = error.message || 'Unable to load dashboard.';
+        showBanner(message, 'error');
+        renderDashboardError(message);
+        applyDashboardExtras(null);
       })
       .getDashboardData(filters);
+
+    loadTodayCalendar(forceRefresh === true);
+    window.setTimeout(() => loadDailyInsight(false), 0);
+  }
+
+  function applyDashboardExtras(data) {
+    if (data && Array.isArray(data.tasks)) {
+      renderTodayPriorities(data.tasks);
+      saveSessionCache({ tasks: data.tasks });
+    } else {
+      loadDashboardTasks();
+    }
+    if (data && data.habits) {
+      renderHabitProgress(data.habits);
+      renderWeeklyProductivity(data.habits);
+      saveSessionCache({ habits: data.habits });
+    } else {
+      loadDashboardHabits();
+    }
+  }
+
+  function renderDashboardSkeletons() {
+    if (state.dashboard) return;
+    document.getElementById('dailyOverview').innerHTML = skeletonCards(4);
+    document.getElementById('statsGrid').innerHTML = skeletonCards(8);
+    ['todayPriorities', 'habitProgress', 'upcomingList', 'activityList', 'todayCalendarList', 'taskChart', 'financeChart', 'weeklyProductivity'].forEach((id) => {
+      document.getElementById(id).innerHTML = skeletonLines();
+    });
+    document.getElementById('financialOverview').innerHTML = skeletonLines();
+    if (!state.insight) {
+      document.getElementById('geminiInsight').innerHTML = skeletonLines();
+      document.getElementById('geminiInsight').className = 'insight-body';
+    }
+  }
+
+  function renderDashboardError(message) {
+    document.getElementById('statsGrid').innerHTML = emptyState('Dashboard unavailable', message);
+    document.getElementById('dailyOverview').innerHTML = '';
   }
 
   function renderDashboard(data) {
     const stats = data.stats || {};
-    const cards = [
-      ['Total tasks', stats.totalTasks || 0],
-      ['Completed', stats.completedTasks || 0],
-      ['Pending', stats.pendingTasks || 0],
-      ['Habit completion', (stats.habitCompletionRate || 0) + '%'],
-      ["Today's expenses", money(stats.todayExpenses)],
-      ['Monthly expenses', money(stats.monthlyExpenses)],
-      ['Monthly income', money(stats.monthlyIncome)],
-      ['Monthly balance', money(stats.monthlyBalance)]
-    ];
+    const range = data.range || {};
+    const total = Number(stats.totalTasks) || 0;
+    const completed = Number(stats.completedTasks) || 0;
+    const pending = Number(stats.pendingTasks) || 0;
+    const completion = total ? Math.round((completed / total) * 100) : 0;
+    document.getElementById('dashboardRangeLabel').textContent = (range.startDate && range.endDate)
+      ? 'Task stats use ' + range.startDate + ' to ' + range.endDate
+      : 'Filter task stats by date range';
 
-    document.getElementById('statsGrid').innerHTML = cards.map((card) => {
-      return '<article class="card stat-card"><span class="muted">' + escapeHtml(card[0]) + '</span><strong>' + escapeHtml(String(card[1])) + '</strong></article>';
+    const overview = [
+      { label: "Today's focus", value: String(pending), sub: pending === 1 ? 'Open task in range' : 'Open tasks in range', icon: 'clock', tone: pending ? '' : 'success' },
+      { label: 'Habit completion', value: (stats.habitCompletionRate || 0) + '%', sub: 'From logs in the selected range', icon: 'habits', tone: 'success' },
+      { label: "Today's spend", value: money(stats.todayExpenses), sub: 'Expenses recorded today', icon: 'expense', tone: 'danger' },
+      { label: 'Month balance', value: money(stats.monthlyBalance), sub: 'Income minus expenses this month', icon: 'balance', tone: (Number(stats.monthlyBalance) || 0) >= 0 ? 'success' : 'danger' }
+    ];
+    document.getElementById('dailyOverview').innerHTML = overview.map(renderStatCard).join('');
+
+    const cards = [
+      { label: 'Total tasks', value: String(total), sub: 'Due or created in the selected range', icon: 'tasks' },
+      { label: 'Completed', value: String(completed), sub: completion + '% of filtered tasks', icon: 'check', tone: 'success' },
+      { label: 'Pending', value: String(pending), sub: pending ? 'Still open in this range' : 'Nothing pending in this range', icon: 'clock' },
+      { label: 'Habit completion', value: (stats.habitCompletionRate || 0) + '%', sub: 'Completed habit logs in range', icon: 'habits', tone: 'success' },
+      { label: "Today's expenses", value: money(stats.todayExpenses), sub: 'Independent of the date filter', icon: 'expense', tone: 'danger' },
+      { label: 'Monthly expenses', value: money(stats.monthlyExpenses), sub: 'Current calendar month', icon: 'wallet', tone: 'danger' },
+      { label: 'Monthly income', value: money(stats.monthlyIncome), sub: 'Current calendar month', icon: 'income', tone: 'success' },
+      { label: 'Monthly balance', value: money(stats.monthlyBalance), sub: 'Income minus expenses', icon: 'balance' }
+    ];
+    document.getElementById('statsGrid').innerHTML = cards.map(renderStatCard).join('');
+
+    document.getElementById('financialOverview').innerHTML = [
+      ['Today', money(stats.todayExpenses)],
+      ['Income', money(stats.monthlyIncome)],
+      ['Expenses', money(stats.monthlyExpenses)],
+      ['Balance', money(stats.monthlyBalance)]
+    ].map((chip) => {
+      return '<div class="finance-chip"><span>' + escapeHtml(chip[0]) + '</span><strong>' + escapeHtml(chip[1]) + '</strong></div>';
     }).join('');
 
     renderChart('taskChart', data.charts && data.charts.tasks);
     renderChart('financeChart', data.charts && data.charts.finance, true);
     renderList('upcomingList', data.upcomingDeadlines, (item) => {
-      return '<div class="list-item"><span>' + escapeHtml(item.title || 'Untitled') + '</span><span class="muted">' + escapeHtml(item.due_date || '') + '</span></div>';
-    }, 'No upcoming deadlines.');
+      return '<div class="list-item"><div><div class="item-title">' + escapeHtml(item.title || 'Untitled') + '</div><div class="muted">' + escapeHtml(item.priority || item.status || 'Task') + '</div></div><div class="item-meta"><span class="badge">' + escapeHtml(item.due_date || '') + '</span></div></div>';
+    }, 'No upcoming deadlines.', 'Add a due date to a task to see it here.');
     renderList('activityList', data.recentActivities, (item) => {
-      return '<div class="list-item"><span>' + escapeHtml(item.title || '') + '</span><span class="muted">' + escapeHtml(item.type || '') + '</span></div>';
-    }, 'No recent activity yet.');
+      return '<div class="list-item"><div><div class="item-title">' + escapeHtml(item.title || '') + '</div><div class="muted">' + escapeHtml(item.meta || item.type || '') + '</div></div><div class="item-meta"><span class="badge">' + escapeHtml(item.type || '') + '</span></div></div>';
+    }, 'No recent activity yet.', 'Tasks, transactions, and journal entries will show up here.');
   }
 
-  function loadTodayCalendar() {
-    const target = document.getElementById('todayCalendarList');
-    target.innerHTML = '<div class="empty">Loading today\'s events...</div>';
+  function renderStatCard(card) {
+    return '<article class="card stat-card"><div class="stat-top"><span class="muted">' + escapeHtml(card.label) + '</span><span class="stat-icon' + (card.tone ? ' ' + card.tone : '') + '">' + (ICONS[card.icon] || ICONS.tasks) + '</span></div><strong>' + escapeHtml(String(card.value)) + '</strong><span class="stat-sub">' + escapeHtml(card.sub || '') + '</span></article>';
+  }
+
+  function loadDashboardTasks(done) {
+    if (!document.getElementById('todayPriorities').children.length) {
+      document.getElementById('todayPriorities').innerHTML = skeletonLines();
+    }
     google.script.run
       .withSuccessHandler((result) => {
         if (!result || !result.success) {
-          target.innerHTML = '<div class="empty">' + escapeHtml((result && result.message) || 'Calendar is unavailable.') + '</div>';
-          return;
+          document.getElementById('todayPriorities').innerHTML = emptyState('Priorities unavailable', (result && result.message) || 'Unable to load tasks.');
+        } else {
+          renderTodayPriorities(result.data || []);
+          saveSessionCache({ tasks: result.data || [] });
         }
-        renderEventList('todayCalendarList', result.data.todayEvents || [], 'No events today.');
+        if (done) done();
       })
       .withFailureHandler((error) => {
-        target.innerHTML = '<div class="empty">' + escapeHtml(error.message || 'Calendar is unavailable.') + '</div>';
+        document.getElementById('todayPriorities').innerHTML = emptyState('Priorities unavailable', error.message || 'Unable to load tasks.');
+        if (done) done();
       })
-      .getCalendarData({});
+      .getTasks({});
+  }
+
+  function renderTodayPriorities(tasks) {
+    const today = todayInput();
+    const open = tasks.filter((task) => task.status !== 'Completed');
+    const ranked = open.slice().sort((a, b) => priorityScore(b, today) - priorityScore(a, today) || String(a.due_date || '9999-99-99').localeCompare(String(b.due_date || '9999-99-99')));
+    const top = ranked.slice(0, 6);
+    renderList('todayPriorities', top, (task) => {
+      const reason = task.overdue ? 'Overdue' : task.due_date === today ? 'Due today' : task.priority === 'High' ? 'High priority' : task.status;
+      return '<div class="priority-item' + (task.overdue ? ' overdue' : '') + '"><div><div class="item-title">' + escapeHtml(task.title || 'Untitled') + '</div><div class="muted">' + escapeHtml(task.due_date || 'No deadline') + '</div></div><div class="item-meta"><span class="badge ' + escapeHtml(String(task.priority || 'Medium').toLowerCase()) + '">' + escapeHtml(task.priority || 'Medium') + '</span><span class="badge' + (task.overdue ? ' overdue' : '') + '">' + escapeHtml(reason) + '</span></div></div>';
+    }, 'No open priorities.', 'Create a task to start filling today\'s list.');
+  }
+
+  function priorityScore(task, today) {
+    let score = 0;
+    if (task.overdue) score += 100;
+    if (task.due_date === today) score += 50;
+    if (task.priority === 'High') score += 30;
+    if (task.priority === 'Medium') score += 10;
+    if (task.status === 'In Progress') score += 20;
+    return score;
+  }
+
+  function loadDashboardHabits(done) {
+    if (!document.getElementById('habitProgress').children.length) {
+      document.getElementById('habitProgress').innerHTML = skeletonLines();
+    }
+    if (!document.getElementById('weeklyProductivity').children.length) {
+      document.getElementById('weeklyProductivity').innerHTML = skeletonLines();
+    }
+    const monthValue = todayInput().slice(0, 7);
+    google.script.run
+      .withSuccessHandler((result) => {
+        if (!result || !result.success) {
+          const message = (result && result.message) || 'Unable to load habits.';
+          document.getElementById('habitProgress').innerHTML = emptyState('Habit progress unavailable', message);
+          document.getElementById('weeklyProductivity').innerHTML = emptyState('Weekly productivity unavailable', message);
+        } else {
+          renderHabitProgress(result.data || {});
+          renderWeeklyProductivity(result.data || {});
+          saveSessionCache({ habits: result.data || {} });
+        }
+        if (done) done();
+      })
+      .withFailureHandler((error) => {
+        const message = error.message || 'Unable to load habits.';
+        document.getElementById('habitProgress').innerHTML = emptyState('Habit progress unavailable', message);
+        document.getElementById('weeklyProductivity').innerHTML = emptyState('Weekly productivity unavailable', message);
+        if (done) done();
+      })
+      .getHabitTrackerData({ month: monthValue, includeArchived: false });
+  }
+
+  function renderHabitProgress(data) {
+    const habits = (data && data.habits) || [];
+    const active = habits.filter((habit) => habit.is_active !== false);
+    if (!active.length) {
+      document.getElementById('habitProgress').innerHTML = emptyState('No active habits', 'Create a habit to track today\'s progress.');
+      return;
+    }
+    const done = active.filter((habit) => habit.completedToday).length;
+    const summary = '<div class="list-item"><div><div class="item-title">' + escapeHtml(done + ' of ' + active.length + ' done today') + '</div><div class="muted">Based on today\'s habit logs</div></div><span class="badge">' + escapeHtml(String(Math.round((done / active.length) * 100))) + '%</span></div>';
+    document.getElementById('habitProgress').innerHTML = summary + active.slice(0, 6).map((habit) => {
+      return '<div class="habit-progress-item"><div><div class="item-title">' + escapeHtml(habit.name) + '</div><div class="muted">' + escapeHtml(habit.category || 'Personal') + ' · ' + escapeHtml(String(habit.streak || 0)) + ' streak</div></div><span class="badge' + (habit.completedToday ? ' low' : '') + '">' + escapeHtml(habit.completedToday ? 'Done' : 'Open') + '</span></div>';
+    }).join('');
+  }
+
+  function renderWeeklyProductivity(data) {
+    const weekly = (data && data.weekly) || [];
+    const dates = (data && data.weekDates) || [];
+    if (!weekly.length || !dates.length) {
+      document.getElementById('weeklyProductivity').innerHTML = emptyState('No weekly habit data', 'Habit checks for this week will appear here.');
+      return;
+    }
+    const rows = dates.map((date, index) => {
+      const completed = weekly.reduce((total, row) => total + ((row.days[index] && row.days[index].completed) ? 1 : 0), 0);
+      return { label: date.slice(5), value: completed };
+    });
+    renderChart('weeklyProductivity', rows);
+  }
+
+  function loadDailyInsight(force) {
+    const target = document.getElementById('geminiInsight');
+    if (state.insight && !force) {
+      target.className = 'insight-body md-content';
+      target.innerHTML = renderMarkdown(state.insight);
+      return;
+    }
+    target.className = 'insight-body';
+    target.innerHTML = skeletonLines();
+    google.script.run
+      .withSuccessHandler((result) => {
+        if (!result || !result.success) {
+          const message = (result && result.message) || 'Unable to get a Gemini insight.';
+          target.className = 'insight-body empty';
+          if (/not configured|API key/i.test(message)) {
+            target.innerHTML = emptyState('Gemini is not configured', 'Add GEMINI_API_KEY in Apps Script Script Properties, then refresh this insight.');
+            return;
+          }
+          target.innerHTML = emptyState('Insight unavailable', message);
+          return;
+        }
+        state.insight = result.data.answer || '';
+        state.insightRequested = true;
+        target.className = 'insight-body md-content';
+        target.innerHTML = state.insight ? renderMarkdown(state.insight) : 'Gemini returned an empty response.';
+        if (state.insight) saveSessionCache({ insight: state.insight, insightDate: todayInput() });
+      })
+      .withFailureHandler((error) => {
+        target.className = 'insight-body empty';
+        target.innerHTML = emptyState('Insight unavailable', error.message || 'Unable to get a Gemini insight.');
+      })
+      .askGemini({ prompt: 'Give me a concise daily productivity insight for today based on my tasks, habits, expenses, and journal. Keep it practical and specific. Use short headings and bullet points.' });
+  }
+
+  function loadTodayCalendar(forceRefresh, done) {
+    const target = document.getElementById('todayCalendarList');
+    if (!target.children.length) {
+      target.innerHTML = skeletonLines();
+    }
+    google.script.run
+      .withSuccessHandler((result) => {
+        if (!result || !result.success) {
+          target.innerHTML = emptyState('Calendar unavailable', (result && result.message) || 'Calendar is unavailable.');
+        } else {
+          renderEventList('todayCalendarList', result.data.todayEvents || [], 'No events today.');
+          saveSessionCache({ calendar: result.data || {} });
+        }
+        if (done) done();
+      })
+      .withFailureHandler((error) => {
+        target.innerHTML = emptyState('Calendar unavailable', error.message || 'Calendar is unavailable.');
+        if (done) done();
+      })
+      .getCalendarData({ forceRefresh: forceRefresh === true });
   }
 
   function renderChart(elementId, rows, currency) {
@@ -346,7 +679,7 @@
     const items = rows || [];
     const max = Math.max.apply(null, items.map((item) => Number(item.value) || 0).concat([1]));
     if (!items.length) {
-      target.innerHTML = '<div class="empty">No chart data yet.</div>';
+      target.innerHTML = emptyState('No chart data yet', 'Records will appear here once they exist in your database.');
       return;
     }
     target.innerHTML = items.map((item, index) => {
@@ -357,32 +690,41 @@
     }).join('');
   }
 
-  function renderList(elementId, rows, renderer, emptyText) {
+  function renderList(elementId, rows, renderer, emptyTitle, emptyDetail) {
     const target = document.getElementById(elementId);
     if (!rows || !rows.length) {
-      target.innerHTML = '<div class="empty">' + escapeHtml(emptyText) + '</div>';
+      target.innerHTML = emptyState(emptyTitle, emptyDetail || '');
       return;
     }
     target.innerHTML = rows.map(renderer).join('');
   }
 
-  function loadTasks() {
-    setLoading(true);
+  function loadTasks(forceRefresh) {
+    const cached = readClientCache();
+    if (forceRefresh !== true && cached && Array.isArray(cached.tasksView)) {
+      state.tasks = cached.tasksView;
+      renderTasks(state.tasks);
+    } else {
+      document.getElementById('tasksList').innerHTML = skeletonLines();
+    }
+    const filters = getTaskFilters();
+    filters.forceRefresh = forceRefresh === true;
     google.script.run
       .withSuccessHandler((result) => {
-        setLoading(false);
         if (!result || !result.success) {
-          document.getElementById('tasksList').innerHTML = '<div class="empty">' + escapeHtml((result && result.message) || 'Unable to load tasks.') + '</div>';
+          document.getElementById('tasksList').innerHTML = emptyState('Unable to load tasks', (result && result.message) || 'Unable to load tasks.');
           return;
         }
         state.tasks = result.data || [];
         renderTasks(state.tasks);
+        saveSessionCache({ tasksView: state.tasks });
       })
       .withFailureHandler((error) => {
-        setLoading(false);
-        document.getElementById('tasksList').innerHTML = '<div class="empty">' + escapeHtml(error.message || 'Unable to load tasks.') + '</div>';
+        if (!state.tasks.length) {
+          document.getElementById('tasksList').innerHTML = emptyState('Unable to load tasks', error.message || 'Unable to load tasks.');
+        }
       })
-      .getTasks(getTaskFilters());
+      .getTasks(filters);
   }
 
   function getTaskFilters() {
@@ -406,7 +748,7 @@
 
     const target = document.getElementById('tasksList');
     if (!tasks.length) {
-      target.innerHTML = '<div class="empty">No tasks match the current filters.</div>';
+      target.innerHTML = emptyState('No tasks match the current filters', 'Create a task or clear the filters to see more.');
       return;
     }
 
@@ -501,25 +843,35 @@
     runServer(functionName, args, loadTasks, fallbackMessage);
   }
 
-  function loadHabits() {
-    setLoading(true);
+  function loadHabits(forceRefresh) {
+    const cached = readClientCache();
+    if (forceRefresh !== true && cached && cached.habitsView) {
+      state.habits = cached.habitsView;
+      renderHabits(cached.habitsView);
+    } else {
+      document.getElementById('habitsList').innerHTML = skeletonLines();
+      document.getElementById('habitWeek').innerHTML = skeletonLines();
+      document.getElementById('habitMonthCalendar').innerHTML = skeletonLines();
+    }
     google.script.run
       .withSuccessHandler((result) => {
-        setLoading(false);
         if (!result || !result.success) {
-          document.getElementById('habitsList').innerHTML = '<div class="empty">' + escapeHtml((result && result.message) || 'Unable to load habits.') + '</div>';
+          document.getElementById('habitsList').innerHTML = emptyState('Unable to load habits', (result && result.message) || 'Unable to load habits.');
           return;
         }
         state.habits = result.data;
         renderHabits(result.data);
+        saveSessionCache({ habitsView: result.data });
       })
       .withFailureHandler((error) => {
-        setLoading(false);
-        document.getElementById('habitsList').innerHTML = '<div class="empty">' + escapeHtml(error.message || 'Unable to load habits.') + '</div>';
+        if (!state.habits) {
+          document.getElementById('habitsList').innerHTML = emptyState('Unable to load habits', error.message || 'Unable to load habits.');
+        }
       })
       .getHabitTrackerData({
         month: document.getElementById('habitMonth').value,
-        includeArchived: document.getElementById('habitShowArchived').checked
+        includeArchived: document.getElementById('habitShowArchived').checked,
+        forceRefresh: forceRefresh === true
       });
   }
 
@@ -527,7 +879,7 @@
     const habits = (data && data.habits) || [];
     const list = document.getElementById('habitsList');
     if (!habits.length) {
-      list.innerHTML = '<div class="empty">No habits yet. Create one to start tracking.</div>';
+      list.innerHTML = emptyState('No habits yet', 'Create one to start tracking.');
     } else {
       list.innerHTML = habits.map((habit) => {
         return (
@@ -563,7 +915,7 @@
     const weekly = (data && data.weekly) || [];
     const dates = (data && data.weekDates) || [];
     if (!weekly.length) {
-      target.innerHTML = '<div class="empty">No weekly habit data yet.</div>';
+      target.innerHTML = emptyState('No weekly habit data yet', 'Active habits will appear in this week view.');
       return;
     }
     const header = '<div class="week-row"><strong>Habit</strong>' + dates.map((date) => '<span class="muted">' + escapeHtml(date.slice(8)) + '</span>').join('') + '</div>';
@@ -578,7 +930,7 @@
     const target = document.getElementById('habitMonthCalendar');
     const days = (data && data.monthly && data.monthly.days) || [];
     if (!days.length) {
-      target.innerHTML = '<div class="empty">No monthly habit data yet.</div>';
+      target.innerHTML = emptyState('No monthly habit data yet', 'Completions for the selected month will appear here.');
       return;
     }
     target.innerHTML = days.map((day) => {
@@ -644,40 +996,47 @@
     });
   }
 
-  function loadExpenses() {
-    setLoading(true);
+  function loadExpenses(forceRefresh) {
+    const cached = readClientCache();
+    if (forceRefresh !== true && cached && cached.expensesView) {
+      state.expenses = cached.expensesView;
+      renderExpenses(cached.expensesView);
+    } else {
+      document.getElementById('expensesList').innerHTML = skeletonLines();
+      document.getElementById('expenseSummary').innerHTML = skeletonCards(4);
+    }
     google.script.run
       .withSuccessHandler((result) => {
-        setLoading(false);
         if (!result || !result.success) {
-          document.getElementById('expensesList').innerHTML = '<div class="empty">' + escapeHtml((result && result.message) || 'Unable to load expenses.') + '</div>';
+          document.getElementById('expensesList').innerHTML = emptyState('Unable to load expenses', (result && result.message) || 'Unable to load expenses.');
           return;
         }
         state.expenses = result.data;
         renderExpenses(result.data);
+        saveSessionCache({ expensesView: result.data });
       })
       .withFailureHandler((error) => {
-        setLoading(false);
-        document.getElementById('expensesList').innerHTML = '<div class="empty">' + escapeHtml(error.message || 'Unable to load expenses.') + '</div>';
+        if (!state.expenses) {
+          document.getElementById('expensesList').innerHTML = emptyState('Unable to load expenses', error.message || 'Unable to load expenses.');
+        }
       })
       .getExpenseTrackerData({
         month: document.getElementById('expenseMonth').value,
         query: document.getElementById('expenseSearch').value,
         type: document.getElementById('expenseTypeFilter').value,
-        category: document.getElementById('expenseCategoryFilter').value
+        category: document.getElementById('expenseCategoryFilter').value,
+        forceRefresh: forceRefresh === true
       });
   }
 
   function renderExpenses(data) {
     const summary = (data && data.summary) || {};
     document.getElementById('expenseSummary').innerHTML = [
-      ['Income', money(summary.income)],
-      ['Expenses', money(summary.expenses)],
-      ['Balance', money(summary.balance)],
-      ["Today's expenses", money(summary.todayExpenses)]
-    ].map((card) => {
-      return '<article class="card stat-card"><span class="muted">' + escapeHtml(card[0]) + '</span><strong>' + escapeHtml(card[1]) + '</strong></article>';
-    }).join('');
+      { label: 'Income', value: money(summary.income), sub: 'This month', icon: 'income', tone: 'success' },
+      { label: 'Expenses', value: money(summary.expenses), sub: 'This month', icon: 'expense', tone: 'danger' },
+      { label: 'Balance', value: money(summary.balance), sub: 'Income minus expenses', icon: 'balance' },
+      { label: "Today's expenses", value: money(summary.todayExpenses), sub: 'Recorded today', icon: 'wallet', tone: 'danger' }
+    ].map(renderStatCard).join('');
 
     renderChart('expenseCompareChart', data.comparison, true);
     renderChart('expenseBreakdownChart', data.breakdown, true);
@@ -685,7 +1044,7 @@
     const rows = (data && data.records) || [];
     const target = document.getElementById('expensesList');
     if (!rows.length) {
-      target.innerHTML = '<div class="empty">No transactions for this month.</div>';
+      target.innerHTML = emptyState('No transactions for this month', 'Add income or an expense to start the ledger.');
       return;
     }
     target.innerHTML = rows.map((entry) => {
@@ -752,49 +1111,56 @@
     });
   }
 
-  function loadJournal() {
-    setLoading(true);
+  function loadJournal(forceRefresh) {
+    const cached = readClientCache();
+    if (forceRefresh !== true && cached && cached.journalView) {
+      state.journal = cached.journalView;
+      renderJournal(cached.journalView);
+    } else {
+      document.getElementById('journalList').innerHTML = skeletonLines();
+      document.getElementById('journalOverview').innerHTML = skeletonCards(2);
+    }
     google.script.run
       .withSuccessHandler((result) => {
-        setLoading(false);
         if (!result || !result.success) {
-          document.getElementById('journalList').innerHTML = '<div class="empty">' + escapeHtml((result && result.message) || 'Unable to load journal.') + '</div>';
+          document.getElementById('journalList').innerHTML = emptyState('Unable to load journal', (result && result.message) || 'Unable to load journal.');
           return;
         }
         state.journal = result.data;
         renderJournal(result.data);
+        saveSessionCache({ journalView: result.data });
       })
       .withFailureHandler((error) => {
-        setLoading(false);
-        document.getElementById('journalList').innerHTML = '<div class="empty">' + escapeHtml(error.message || 'Unable to load journal.') + '</div>';
+        if (!state.journal) {
+          document.getElementById('journalList').innerHTML = emptyState('Unable to load journal', error.message || 'Unable to load journal.');
+        }
       })
       .getJournalData({
         query: document.getElementById('journalSearch').value,
         mood: document.getElementById('journalMoodFilter').value,
         month: document.getElementById('journalMonth').value,
-        monthOnly: document.getElementById('journalMonthOnly').checked
+        monthOnly: document.getElementById('journalMonthOnly').checked,
+        forceRefresh: forceRefresh === true
       });
   }
 
   function renderJournal(data) {
     const overview = (data && data.overview) || {};
     document.getElementById('journalOverview').innerHTML = [
-      ['Entries this month', overview.totalEntries || 0],
-      ['Days written', overview.daysWritten || 0]
-    ].map((card) => {
-      return '<article class="card stat-card"><span class="muted">' + escapeHtml(card[0]) + '</span><strong>' + escapeHtml(String(card[1])) + '</strong></article>';
-    }).join('');
+      { label: 'Entries this month', value: String(overview.totalEntries || 0), sub: 'From journal records', icon: 'inbox' },
+      { label: 'Days written', value: String(overview.daysWritten || 0), sub: 'Distinct dates this month', icon: 'calendar' }
+    ].map(renderStatCard).join('');
 
     renderChart('journalMoodChart', overview.moods || []);
     const days = overview.days || [];
     document.getElementById('journalMonthCalendar').innerHTML = days.map((day) => {
       return '<div class="month-cell' + (day.count ? ' done' : '') + '" title="' + escapeHtml(day.date) + '">' + escapeHtml(day.date.slice(8)) + '</div>';
-    }).join('') || '<div class="empty">No monthly journal data yet.</div>';
+    }).join('') || emptyState('No monthly journal data yet', 'Entries for the selected month will light up this calendar.');
 
     const entries = (data && data.entries) || [];
     const target = document.getElementById('journalList');
     if (!entries.length) {
-      target.innerHTML = '<div class="empty">No journal entries match the current filters.</div>';
+      target.innerHTML = emptyState('No journal entries match the current filters', 'Write an entry or adjust search and mood filters.');
       return;
     }
     target.innerHTML = entries.map((entry) => {
@@ -918,31 +1284,39 @@
     document.getElementById('notificationForm').addEventListener('submit', saveNotificationSettings);
   }
 
-  function loadCalendar() {
-    setLoading(true);
+  function loadCalendar(forceRefresh) {
+    const cached = readClientCache();
+    if (forceRefresh !== true && cached && cached.calendarView) {
+      state.calendar = cached.calendarView;
+      renderCalendar(cached.calendarView);
+    } else {
+      document.getElementById('calendarTodayList').innerHTML = skeletonLines();
+      document.getElementById('calendarUpcomingList').innerHTML = skeletonLines();
+    }
     google.script.run
       .withSuccessHandler((result) => {
-        setLoading(false);
         if (!result || !result.success) {
           const message = (result && result.message) || 'Unable to load Calendar.';
           document.getElementById('calendarStatus').textContent = message;
-          document.getElementById('calendarTodayList').innerHTML = '<div class="empty">' + escapeHtml(message) + '</div>';
-          document.getElementById('calendarUpcomingList').innerHTML = '<div class="empty">' + escapeHtml(message) + '</div>';
+          document.getElementById('calendarTodayList').innerHTML = emptyState('Calendar unavailable', message);
+          document.getElementById('calendarUpcomingList').innerHTML = emptyState('Calendar unavailable', message);
           return;
         }
         state.calendar = result.data;
         renderCalendar(result.data);
+        saveSessionCache({ calendarView: result.data, calendar: result.data });
       })
       .withFailureHandler((error) => {
-        setLoading(false);
+        if (state.calendar) return;
         const message = error.message || 'Unable to load Calendar.';
         document.getElementById('calendarStatus').textContent = message;
-        document.getElementById('calendarTodayList').innerHTML = '<div class="empty">' + escapeHtml(message) + '</div>';
-        document.getElementById('calendarUpcomingList').innerHTML = '<div class="empty">' + escapeHtml(message) + '</div>';
+        document.getElementById('calendarTodayList').innerHTML = emptyState('Calendar unavailable', message);
+        document.getElementById('calendarUpcomingList').innerHTML = emptyState('Calendar unavailable', message);
       })
       .getCalendarData({
         startDate: document.getElementById('calendarStart').value,
-        endDate: document.getElementById('calendarEnd').value
+        endDate: document.getElementById('calendarEnd').value,
+        forceRefresh: forceRefresh === true
       });
   }
 
@@ -958,7 +1332,7 @@
   function renderEventList(elementId, events, emptyText, editable) {
     const target = document.getElementById(elementId);
     if (!events || !events.length) {
-      target.innerHTML = '<div class="empty">' + escapeHtml(emptyText) + '</div>';
+      target.innerHTML = emptyState(emptyText, 'Events from Google Calendar will appear here.');
       return;
     }
     target.innerHTML = events.map((event) => {
@@ -1019,14 +1393,13 @@
   }
 
   function loadSettings() {
-    setLoading(true);
+    document.getElementById('integrationStatus').innerHTML = skeletonLines();
     google.script.run
       .withSuccessHandler((statusResult) => {
         google.script.run
           .withSuccessHandler((driveResult) => {
             google.script.run
               .withSuccessHandler((mailResult) => {
-                setLoading(false);
                 state.settings = {
                   status: statusResult && statusResult.success ? statusResult.data : { error: (statusResult && statusResult.message) || 'Unable to load integrations.' },
                   drive: driveResult && driveResult.success ? driveResult.data : { error: (driveResult && driveResult.message) || 'Drive is unavailable.' },
@@ -1035,7 +1408,6 @@
                 renderSettings(state.settings);
               })
               .withFailureHandler((error) => {
-                setLoading(false);
                 renderSettings({
                   status: statusResult && statusResult.success ? statusResult.data : {},
                   drive: driveResult && driveResult.success ? driveResult.data : { error: (driveResult && driveResult.message) || 'Drive is unavailable.' },
@@ -1045,7 +1417,6 @@
               .getNotificationSettings();
           })
           .withFailureHandler((error) => {
-            setLoading(false);
             renderSettings({
               status: statusResult && statusResult.success ? statusResult.data : {},
               drive: { error: error.message || 'Drive is unavailable.' },
@@ -1055,7 +1426,6 @@
           .getDriveStatus();
       })
       .withFailureHandler((error) => {
-        setLoading(false);
         renderSettings({
           status: { error: error.message || 'Unable to load integrations.' },
           drive: { error: 'Drive is unavailable.' },
@@ -1072,7 +1442,7 @@
     const statusTarget = document.getElementById('integrationStatus');
 
     if (status.error) {
-      statusTarget.innerHTML = '<div class="empty">' + escapeHtml(status.error) + '</div>';
+      statusTarget.innerHTML = emptyState('Integrations unavailable', status.error);
     } else {
       const rows = [
         ['Calendar', status.calendar],
@@ -1101,9 +1471,9 @@
 
     if (drive.error) {
       document.getElementById('backupMeta').textContent = drive.error;
-      document.getElementById('backupList').innerHTML = '<div class="empty">' + escapeHtml(drive.error) + '</div>';
+      document.getElementById('backupList').innerHTML = emptyState('Drive unavailable', drive.error);
       document.getElementById('reportMeta').textContent = drive.error;
-      document.getElementById('reportList').innerHTML = '<div class="empty">' + escapeHtml(drive.error) + '</div>';
+      document.getElementById('reportList').innerHTML = emptyState('Drive unavailable', drive.error);
     } else {
       document.getElementById('backupMeta').textContent = drive.lastBackupAt ? 'Last backup: ' + drive.lastBackupAt : 'No backup yet.';
       renderFileList('backupList', drive.backups || [], 'No backups in LifeOS_Backups yet.');
@@ -1127,7 +1497,7 @@
   function renderFileList(elementId, files, emptyText) {
     const target = document.getElementById(elementId);
     if (!files.length) {
-      target.innerHTML = '<div class="empty">' + escapeHtml(emptyText) + '</div>';
+      target.innerHTML = emptyState(emptyText, 'Drive files created by LifeOS will be listed here.');
       return;
     }
     target.innerHTML = files.map((file) => {
@@ -1182,21 +1552,23 @@
   function askAssistant(event) {
     event.preventDefault();
     const prompt = document.getElementById('aiPrompt').value;
-    setLoading(true);
+    const target = document.getElementById('aiAnswer');
+    target.className = 'journal-content';
+    target.innerHTML = skeletonLines();
     google.script.run
       .withSuccessHandler((result) => {
-        setLoading(false);
-        const target = document.getElementById('aiAnswer');
         if (!result || !result.success) {
+          target.className = 'journal-content empty';
           target.textContent = (result && result.message) || 'Unable to get an assistant response.';
           showToast(target.textContent, 'error');
           return;
         }
-        target.textContent = result.data.answer || '';
+        target.className = 'journal-content md-content';
+        target.innerHTML = result.data.answer ? renderMarkdown(result.data.answer) : '';
       })
       .withFailureHandler((error) => {
-        setLoading(false);
-        document.getElementById('aiAnswer').textContent = error.message || 'Unable to get an assistant response.';
+        target.className = 'journal-content empty';
+        target.textContent = error.message || 'Unable to get an assistant response.';
         showToast(error.message || 'Unable to get an assistant response.', 'error');
       })
       .askGemini({ prompt: prompt });
@@ -1215,6 +1587,10 @@
     const banner = document.getElementById('banner');
     banner.textContent = message;
     banner.className = 'banner ' + (type || '');
+    clearTimeout(showBanner.timer);
+    if (type === 'success') {
+      showBanner.timer = setTimeout(() => banner.classList.add('hidden'), 3200);
+    }
   }
 
   function showToast(message, type) {
@@ -1224,6 +1600,66 @@
     toast.classList.remove('hidden');
     clearTimeout(showToast.timer);
     showToast.timer = setTimeout(() => toast.classList.add('hidden'), 2800);
+  }
+
+  function emptyState(title, detail) {
+    return '<div class="empty-state"><div class="empty-icon">' + ICONS.inbox + '</div><strong>' + escapeHtml(title) + '</strong>' + (detail ? '<p>' + escapeHtml(detail) + '</p>' : '') + '</div>';
+  }
+
+  function skeletonCards(count) {
+    return Array.from({ length: count }).map(() => '<div class="skeleton-card"></div>').join('');
+  }
+
+  function skeletonLines() {
+    return '<div class="skeleton-block"><div class="skeleton-line lg"></div><div class="skeleton-line md"></div><div class="skeleton-line sm"></div></div>';
+  }
+
+  function renderMarkdown(value) {
+    const lines = escapeHtml(value || '').split(/\r?\n/);
+    const html = [];
+    let inList = false;
+
+    function closeList() {
+      if (!inList) return;
+      html.push('</ul>');
+      inList = false;
+    }
+
+    function inlineMarkdown(text) {
+      return text
+        .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+        .replace(/__(.+?)__/g, '<strong>$1</strong>')
+        .replace(/(^|[^\*])\*(?!\*)(.+?)\*(?!\*)/g, '$1<em>$2</em>')
+        .replace(/(^|[^_])_(?!_)(.+?)_(?!_)/g, '$1<em>$2</em>');
+    }
+
+    lines.forEach((line) => {
+      const trimmed = line.trim();
+      if (!trimmed) {
+        closeList();
+        return;
+      }
+      const heading = trimmed.match(/^#{1,3}\s+(.+)$/);
+      if (heading) {
+        closeList();
+        html.push('<p class="md-heading">' + inlineMarkdown(heading[1]) + '</p>');
+        return;
+      }
+      const listItem = trimmed.match(/^[-*]\s+(.+)$/);
+      if (listItem) {
+        if (!inList) {
+          html.push('<ul class="md-list">');
+          inList = true;
+        }
+        html.push('<li>' + inlineMarkdown(listItem[1]) + '</li>');
+        return;
+      }
+      closeList();
+      html.push('<p>' + inlineMarkdown(trimmed) + '</p>');
+    });
+
+    closeList();
+    return html.join('') || '<p></p>';
   }
 
   function escapeHtml(value) {

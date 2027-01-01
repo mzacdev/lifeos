@@ -4,9 +4,12 @@ var TASK_PRIORITIES = ['Low', 'Medium', 'High'];
 function getTasks(filters) {
   try {
     assertAuthorized_();
-    initializeDatabase_();
-    var tasks = readSheetObjects_(SHEETS.TASKS).map(decorateTask_);
-    return ok_('Tasks loaded.', filterTasks_(tasks, filters || {}));
+    ensureDatabaseReady_();
+    filters = filters || {};
+    return withDataCacheMode_(filters, function () {
+      var tasks = readSheetObjects_(SHEETS.TASKS).map(decorateTask_);
+      return ok_('Tasks loaded.', filterTasks_(tasks, filters));
+    });
   } catch (error) {
     return handleError_(error);
   }

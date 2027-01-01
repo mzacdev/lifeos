@@ -6,7 +6,7 @@
   <button class="primary-button" id="newHabitButton" type="button">New habit</button>
 </div>
 
-<div class="card filters">
+<div class="card filters compact-filters">
   <label>
     Month
     <input type="month" id="habitMonth" />
@@ -18,17 +18,32 @@
 </div>
 
 <div class="card">
-  <h2>Today</h2>
+  <div class="card-heading">
+    <div>
+      <h2>Today</h2>
+      <p class="card-kicker">Mark habits complete without leaving this page</p>
+    </div>
+  </div>
   <div id="habitsList" class="stack"></div>
 </div>
 
 <div class="card">
-  <h2>Weekly overview</h2>
+  <div class="card-heading">
+    <div>
+      <h2>Weekly overview</h2>
+      <p class="card-kicker">Scroll sideways on smaller screens to keep the week intact</p>
+    </div>
+  </div>
   <div id="habitWeek" class="week-grid"></div>
 </div>
 
 <div class="card">
-  <h2>Monthly calendar</h2>
+  <div class="card-heading">
+    <div>
+      <h2>Monthly calendar</h2>
+      <p class="card-kicker">Completion counts for the selected month</p>
+    </div>
+  </div>
   <div id="habitMonthCalendar" class="month-grid"></div>
 </div>
 

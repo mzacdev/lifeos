@@ -6,7 +6,7 @@
   <button class="primary-button" id="newExpenseButton" type="button">New transaction</button>
 </div>
 
-<div class="card filters">
+<div class="card filters compact-filters">
   <label>
     Month
     <input type="month" id="expenseMonth" />
@@ -43,17 +43,32 @@
 
 <div class="two-col">
   <article class="card">
-    <h2>Income vs expenses</h2>
+    <div class="card-heading">
+      <div>
+        <h2>Income vs expenses</h2>
+        <p class="card-kicker">This month's totals from recorded transactions</p>
+      </div>
+    </div>
     <div id="expenseCompareChart" class="chart"></div>
   </article>
   <article class="card">
-    <h2>Expense breakdown</h2>
+    <div class="card-heading">
+      <div>
+        <h2>Expense breakdown</h2>
+        <p class="card-kicker">Spending grouped by category</p>
+      </div>
+    </div>
     <div id="expenseBreakdownChart" class="chart"></div>
   </article>
 </div>
 
 <div class="card">
-  <h2>Transactions</h2>
+  <div class="card-heading">
+    <div>
+      <h2>Transactions</h2>
+      <p class="card-kicker">Edit or delete entries stored in Google Sheets</p>
+    </div>
+  </div>
   <div id="expensesList" class="stack"></div>
 </div>
 

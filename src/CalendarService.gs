@@ -1,7 +1,7 @@
 function getCalendarData(filters) {
   try {
     assertAuthorized_();
-    initializeDatabase_();
+    ensureDatabaseReady_();
     requireService_(probeCalendar_, 'Calendar');
 
     filters = filters || {};
@@ -14,19 +14,29 @@ function getCalendarData(filters) {
       throw new Error('Calendar end date must be on or after the start date.');
     }
 
+    var cacheKey = dataCacheKey_('cal_' + today_() + '_' + startDate + '_' + endDate);
+    if (!shouldSkipDataCache_(filters)) {
+      var cached = getCachedJson_(cacheKey);
+      if (cached) {
+        return ok_('Calendar loaded.', cached);
+      }
+    }
+
     var events = listCalendarEvents_(startDate, endDate);
     var todayEvents = events.filter(function (event) {
       return event.date === today_() || event.end_date === today_() || (event.date <= today_() && event.end_date >= today_());
     });
 
-    return ok_('Calendar loaded.', {
+    var payload = {
       today: today_(),
       startDate: startDate,
       endDate: endDate,
       calendarName: CalendarApp.getDefaultCalendar().getName(),
       events: events,
       todayEvents: todayEvents
-    });
+    };
+    putCachedJson_(cacheKey, payload, 120);
+    return ok_('Calendar loaded.', payload);
   } catch (error) {
     return handleError_(mapIntegrationError_(error, 'Calendar'));
   }
@@ -39,7 +49,9 @@ function createCalendarEvent(payload) {
       initializeDatabase_();
       requireService_(probeCalendar_, 'Calendar');
       var data = validateCalendarPayload_(payload, false);
-      return decorateCalendarEvent_(writeCalendarEvent_(null, data));
+      var created = decorateCalendarEvent_(writeCalendarEvent_(null, data));
+      invalidateDataCache_();
+      return created;
     });
     return ok_('Calendar event created.', event);
   } catch (error) {
@@ -58,7 +70,9 @@ function updateCalendarEvent(payload) {
       if (!existing) {
         throw new Error('Calendar event not found.');
       }
-      return decorateCalendarEvent_(writeCalendarEvent_(existing, data));
+      var updatedEvent = decorateCalendarEvent_(writeCalendarEvent_(existing, data));
+      invalidateDataCache_();
+      return updatedEvent;
     });
     return ok_('Calendar event updated.', event);
   } catch (error) {

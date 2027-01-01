@@ -18,7 +18,7 @@ function getGeminiStatus() {
 function askGemini(payload) {
   try {
     assertAuthorized_();
-    initializeDatabase_();
+    ensureDatabaseReady_();
 
     payload = payload || {};
     var prompt = sanitizeText_(payload.prompt, 2000);

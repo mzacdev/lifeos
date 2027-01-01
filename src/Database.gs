@@ -10,7 +10,22 @@ function setupDatabase() {
   }
 }
 
+function ensureDatabaseReady_() {
+  var cached = getCachedDatabaseReady_();
+  if (cached) {
+    return cached;
+  }
+  return withLock_(function () {
+    return initializeDatabase_();
+  });
+}
+
 function initializeDatabase_() {
+  var cached = getCachedDatabaseReady_();
+  if (cached) {
+    return cached;
+  }
+
   var spreadsheet = getOrCreateSpreadsheet_();
   var createdSheets = [];
 
@@ -38,12 +53,112 @@ function initializeDatabase_() {
 
   PropertiesService.getScriptProperties().setProperty(APP.PROP_SPREADSHEET_ID, spreadsheet.getId());
 
-  return {
+  var ready = {
     spreadsheetId: spreadsheet.getId(),
     spreadsheetName: spreadsheet.getName(),
     createdSheets: createdSheets,
     schemaVersion: APP.SCHEMA_VERSION
   };
+  markDatabaseReady_(ready);
+  return ready;
+}
+
+function getCachedDatabaseReady_() {
+  try {
+    var props = PropertiesService.getScriptProperties();
+    var spreadsheetId = props.getProperty(APP.PROP_SPREADSHEET_ID);
+    if (!spreadsheetId) {
+      return null;
+    }
+    var cached = CacheService.getScriptCache().get('lifeos_db_ready_' + APP.SCHEMA_VERSION);
+    if (cached !== spreadsheetId) {
+      return null;
+    }
+    return {
+      spreadsheetId: spreadsheetId,
+      spreadsheetName: APP.SPREADSHEET_NAME,
+      createdSheets: [],
+      schemaVersion: APP.SCHEMA_VERSION
+    };
+  } catch (error) {
+    return null;
+  }
+}
+
+function markDatabaseReady_(ready) {
+  try {
+    CacheService.getScriptCache().put('lifeos_db_ready_' + APP.SCHEMA_VERSION, ready.spreadsheetId, 21600);
+  } catch (error) {
+    // Cache is an optimization only. Initialization still succeeded.
+  }
+  invalidateDataCache_();
+}
+
+var SKIP_DATA_CACHE_ = false;
+var DATA_CACHE_TTL_ = 300;
+var DATA_CACHE_MAX_CHARS_ = 90000;
+
+function getCacheGeneration_() {
+  try {
+    var cache = CacheService.getScriptCache();
+    var generation = cache.get('lifeos_cache_gen');
+    if (generation) {
+      return generation;
+    }
+    cache.put('lifeos_cache_gen', '1', 21600);
+    return '1';
+  } catch (error) {
+    return '0';
+  }
+}
+
+function invalidateDataCache_() {
+  try {
+    var cache = CacheService.getScriptCache();
+    var next = String(Number(cache.get('lifeos_cache_gen') || '1') + 1);
+    cache.put('lifeos_cache_gen', next, 21600);
+  } catch (error) {
+    // Writes still succeed if cache invalidation fails.
+  }
+}
+
+function shouldSkipDataCache_(filters) {
+  return Boolean(filters && isTruthy_(filters.forceRefresh));
+}
+
+function withDataCacheMode_(filters, callback) {
+  var previous = SKIP_DATA_CACHE_;
+  SKIP_DATA_CACHE_ = shouldSkipDataCache_(filters);
+  try {
+    return callback();
+  } finally {
+    SKIP_DATA_CACHE_ = previous;
+  }
+}
+
+function dataCacheKey_(suffix) {
+  return 'lifeos_' + APP.SCHEMA_VERSION + '_' + getCacheGeneration_() + '_' + suffix;
+}
+
+function getCachedJson_(key) {
+  try {
+    var raw = CacheService.getScriptCache().get(key);
+    return raw ? JSON.parse(raw) : null;
+  } catch (error) {
+    return null;
+  }
+}
+
+function putCachedJson_(key, value, ttl) {
+  try {
+    var raw = JSON.stringify(value);
+    if (!raw || raw.length > DATA_CACHE_MAX_CHARS_) {
+      return;
+    }
+    CacheService.getScriptCache().put(key, raw, ttl || DATA_CACHE_TTL_);
+  } catch (error) {
+    // Cache is an optimization only.
+  }
 }
 
 function getOrCreateSpreadsheet_() {
@@ -52,7 +167,7 @@ function getOrCreateSpreadsheet_() {
 
   if (storedId) {
     try {
-      return SpreadsheetApp.openById(storedId);
+      return rememberSpreadsheet_(SpreadsheetApp.openById(storedId));
     } catch (error) {
       // Fall through and search by name. Never recreate if a matching file exists.
     }
@@ -61,10 +176,10 @@ function getOrCreateSpreadsheet_() {
   var existing = findSpreadsheetByName_(APP.SPREADSHEET_NAME);
   if (existing) {
     props.setProperty(APP.PROP_SPREADSHEET_ID, existing.getId());
-    return existing;
+    return rememberSpreadsheet_(existing);
   }
 
-  return SpreadsheetApp.create(APP.SPREADSHEET_NAME);
+  return rememberSpreadsheet_(SpreadsheetApp.create(APP.SPREADSHEET_NAME));
 }
 
 function findSpreadsheetByName_(name) {
@@ -78,11 +193,23 @@ function findSpreadsheetByName_(name) {
   return null;
 }
 
+var SPREADSHEET_CACHE_ = null;
+var SPREADSHEET_CACHE_ID_ = '';
+
+function rememberSpreadsheet_(spreadsheet) {
+  SPREADSHEET_CACHE_ = spreadsheet;
+  SPREADSHEET_CACHE_ID_ = spreadsheet.getId();
+  return spreadsheet;
+}
+
 function getSpreadsheet_() {
   var props = PropertiesService.getScriptProperties();
   var storedId = props.getProperty(APP.PROP_SPREADSHEET_ID);
   if (storedId) {
-    return SpreadsheetApp.openById(storedId);
+    if (SPREADSHEET_CACHE_ && SPREADSHEET_CACHE_ID_ === storedId) {
+      return SPREADSHEET_CACHE_;
+    }
+    return rememberSpreadsheet_(SpreadsheetApp.openById(storedId));
   }
 
   var existing = findSpreadsheetByName_(APP.SPREADSHEET_NAME);
@@ -91,7 +218,7 @@ function getSpreadsheet_() {
   }
 
   props.setProperty(APP.PROP_SPREADSHEET_ID, existing.getId());
-  return existing;
+  return rememberSpreadsheet_(existing);
 }
 
 function getSheet_(sheetName) {
@@ -144,9 +271,20 @@ function removeDefaultSheet_(spreadsheet) {
 }
 
 function readSheetObjects_(sheetName) {
+  var cacheKey = dataCacheKey_('sheet_' + sheetName);
+  if (!SKIP_DATA_CACHE_) {
+    var cached = getCachedJson_(cacheKey);
+    if (cached) {
+      return cached;
+    }
+  }
+
   var sheet = getSheet_(sheetName);
   var values = sheet.getDataRange().getValues();
   if (!values || values.length < 2) {
+    if (!SKIP_DATA_CACHE_) {
+      putCachedJson_(cacheKey, [], DATA_CACHE_TTL_);
+    }
     return [];
   }
 
@@ -178,6 +316,9 @@ function readSheetObjects_(sheetName) {
     });
     rows.push(record);
   }
+  if (!SKIP_DATA_CACHE_) {
+    putCachedJson_(cacheKey, rows, DATA_CACHE_TTL_);
+  }
   return rows;
 }
 
@@ -188,6 +329,7 @@ function appendRecord_(sheetName, record) {
     return record[header] === undefined ? '' : record[header];
   });
   sheet.appendRow(row);
+  invalidateDataCache_();
   return record;
 }
 
@@ -217,6 +359,7 @@ function updateRecordById_(sheetName, idField, idValue, updates) {
     return next[header] === undefined ? '' : next[header];
   });
   getSheet_(sheetName).getRange(record._row, 1, 1, headers.length).setValues([row]);
+  invalidateDataCache_();
   next._row = record._row;
   return next;
 }
@@ -227,6 +370,7 @@ function deleteRecordById_(sheetName, idField, idValue) {
     throw new Error('Record not found.');
   }
   getSheet_(sheetName).deleteRow(record._row);
+  invalidateDataCache_();
   return true;
 }
 
@@ -246,10 +390,12 @@ function upsertSetting_(key, value) {
   for (var i = 1; i < values.length; i++) {
     if (String(values[i][0]) === String(key)) {
       sheet.getRange(i + 1, 2).setValue(value);
+      invalidateDataCache_();
       return;
     }
   }
   sheet.appendRow([key, value]);
+  invalidateDataCache_();
 }
 
 function withLock_(callback) {

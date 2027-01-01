@@ -1,7 +1,7 @@
 function getNotificationSettings() {
   try {
     assertAuthorized_();
-    initializeDatabase_();
+    ensureDatabaseReady_();
     return ok_('Notification settings loaded.', buildNotificationSettings_());
   } catch (error) {
     return handleError_(mapIntegrationError_(error, 'Gmail'));

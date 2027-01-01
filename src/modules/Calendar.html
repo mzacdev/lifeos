@@ -6,7 +6,7 @@
   <button class="primary-button" id="newEventButton" type="button">New event</button>
 </div>
 
-<div class="card filters">
+<div class="card filters compact-filters">
   <label>
     Start
     <input type="date" id="calendarStart" />
@@ -20,11 +20,21 @@
 
 <div class="two-col">
   <article class="card">
-    <h2>Today</h2>
+    <div class="card-heading">
+      <div>
+        <h2>Today</h2>
+        <p class="card-kicker">Events happening on today's date</p>
+      </div>
+    </div>
     <div id="calendarTodayList" class="stack"></div>
   </article>
   <article class="card">
-    <h2>Upcoming</h2>
+    <div class="card-heading">
+      <div>
+        <h2>Upcoming</h2>
+        <p class="card-kicker">Later events in the selected range</p>
+      </div>
+    </div>
     <div id="calendarUpcomingList" class="stack"></div>
   </article>
 </div>

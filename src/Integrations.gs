@@ -1,7 +1,7 @@
 function getIntegrationStatus() {
   try {
     assertAuthorized_();
-    initializeDatabase_();
+    ensureDatabaseReady_();
     return ok_('Integration status loaded.', {
       calendar: probeCalendar_(),
       drive: probeDrive_(),

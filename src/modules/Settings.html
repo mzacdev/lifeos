@@ -6,15 +6,24 @@
 </div>
 
 <div class="card">
-  <h2>Integrations</h2>
+  <div class="card-heading">
+    <div>
+      <h2>Integrations</h2>
+      <p class="card-kicker">Current permission and service status</p>
+    </div>
+  </div>
   <div id="integrationStatus" class="stack"></div>
   <p class="page-copy" id="authorizationNote"></p>
 </div>
 
 <div class="two-col">
   <article class="card">
-    <h2>Drive backup</h2>
-    <p class="page-copy">Copies LifeOS_Database into LifeOS_Backups. The live spreadsheet is never overwritten.</p>
+    <div class="card-heading">
+      <div>
+        <h2>Drive backup</h2>
+        <p class="card-kicker">Copies LifeOS_Database into LifeOS_Backups. The live spreadsheet is never overwritten.</p>
+      </div>
+    </div>
     <p class="muted" id="backupMeta">No backup yet.</p>
     <div class="task-actions">
       <button class="primary-button" id="backupNowButton" type="button">Backup now</button>
@@ -22,9 +31,13 @@
     <div id="backupList" class="stack"></div>
   </article>
   <article class="card">
-    <h2>Monthly report</h2>
-    <p class="page-copy">Exports actual task, habit, finance, and journal figures to LifeOS_Reports.</p>
-    <div class="filters">
+    <div class="card-heading">
+      <div>
+        <h2>Monthly report</h2>
+        <p class="card-kicker">Exports actual task, habit, finance, and journal figures to LifeOS_Reports.</p>
+      </div>
+    </div>
+    <div class="filters compact-filters">
       <label>
         Month
         <input type="month" id="reportMonth" />
@@ -37,8 +50,12 @@
 </div>
 
 <div class="card">
-  <h2>Gmail notifications</h2>
-  <p class="page-copy" id="gmailRecipient">Mail is sent only to the LifeOS owner.</p>
+  <div class="card-heading">
+    <div>
+      <h2>Gmail notifications</h2>
+      <p class="card-kicker" id="gmailRecipient">Mail is sent only to the LifeOS owner.</p>
+    </div>
+  </div>
   <div class="task-actions">
     <button class="ghost-button" id="sendSummaryButton" type="button">Send productivity summary</button>
     <button class="ghost-button" id="sendRemindersButton" type="button">Send selected reminders</button>

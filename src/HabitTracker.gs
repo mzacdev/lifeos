@@ -4,9 +4,18 @@ var HABIT_FREQUENCIES = ['Daily', 'Weekly'];
 function getHabitTrackerData(filters) {
   try {
     assertAuthorized_();
-    initializeDatabase_();
+    ensureDatabaseReady_();
 
     filters = filters || {};
+    return withDataCacheMode_(filters, function () {
+      return loadHabitTrackerData_(filters);
+    });
+  } catch (error) {
+    return handleError_(error);
+  }
+}
+
+function loadHabitTrackerData_(filters) {
     var includeArchived = isTruthy_(filters.includeArchived);
     var month = isValidMonthKey_(filters.month) ? filters.month : monthKey_(today_());
     var weekStart = startOfWeek_(normalizeIsoDate_(filters.weekStart) || today_());
@@ -41,9 +50,6 @@ function getHabitTrackerData(filters) {
       weekly: buildWeeklyOverview_(enriched, logs, weekStart),
       monthly: buildMonthlyCalendar_(enriched, logs, month)
     });
-  } catch (error) {
-    return handleError_(error);
-  }
 }
 
 function createHabit(payload) {

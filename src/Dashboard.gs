@@ -1,16 +1,34 @@
 function getDashboardData(filters) {
   try {
     assertAuthorized_();
-    withLock_(function () {
-      initializeDatabase_();
-    });
+    ensureDatabaseReady_();
 
+    filters = filters || {};
+    return withDataCacheMode_(filters, function () {
+      return loadDashboardData_(filters);
+    });
+  } catch (error) {
+    return handleError_(error);
+  }
+}
+
+function loadDashboardData_(filters) {
     var range = normalizeDashboardFilters_(filters || {});
+    var cacheKey = dataCacheKey_('dash_' + today_() + '_' + range.startDate + '_' + range.endDate);
+    if (!SKIP_DATA_CACHE_) {
+      var cached = getCachedJson_(cacheKey);
+      if (cached) {
+        return ok_('Dashboard loaded.', cached);
+      }
+    }
+
     var tasks = readSheetObjects_(SHEETS.TASKS);
     var habits = readSheetObjects_(SHEETS.HABITS);
     var habitLogs = readSheetObjects_(SHEETS.HABIT_LOGS);
     var expenses = readSheetObjects_(SHEETS.EXPENSES);
     var journal = readSheetObjects_(SHEETS.JOURNAL);
+    var decoratedTasks = tasks.map(decorateTask_);
+    var habitDashboard = buildDashboardHabitData_(habits, habitLogs);
 
     var filteredTasks = tasks.filter(function (task) {
       return inDateRange_(task.due_date || task.created_at, range);
@@ -52,7 +70,7 @@ function getDashboardData(filters) {
 
     var recent = buildRecentActivity_(tasks, expenses, journal).slice(0, 8);
 
-    return ok_('Dashboard loaded.', {
+    var payload = {
       range: range,
       stats: {
         totalTasks: totalTasks,
@@ -75,11 +93,14 @@ function getDashboardData(filters) {
         ]
       },
       upcomingDeadlines: upcoming,
-      recentActivities: recent
-    });
-  } catch (error) {
-    return handleError_(error);
-  }
+      recentActivities: recent,
+      tasks: decoratedTasks,
+      habits: habitDashboard
+    };
+    if (!SKIP_DATA_CACHE_) {
+      putCachedJson_(cacheKey, payload, DATA_CACHE_TTL_);
+    }
+    return ok_('Dashboard loaded.', payload);
 }
 
 function normalizeDashboardFilters_(filters) {
@@ -104,6 +125,32 @@ function sumByType_(rows, type) {
     }
     return total + toNumber_(row.amount);
   }, 0);
+}
+
+function buildDashboardHabitData_(habits, logs) {
+  var decoratedHabits = habits.map(decorateHabit_).filter(function (habit) {
+    return habit.is_active;
+  });
+  var habitIds = decoratedHabits.map(function (habit) {
+    return String(habit.habit_id);
+  });
+  var decoratedLogs = logs.map(decorateHabitLog_).filter(function (log) {
+    return habitIds.indexOf(String(log.habit_id)) !== -1;
+  });
+  var month = monthKey_(today_());
+  var weekStart = startOfWeek_(today_());
+  var enriched = decoratedHabits.map(function (habit) {
+    return enrichHabit_(habit, decoratedLogs, month);
+  });
+
+  return {
+    today: today_(),
+    month: month,
+    weekStart: weekStart,
+    weekDates: weekDates_(weekStart),
+    habits: enriched,
+    weekly: buildWeeklyOverview_(enriched, decoratedLogs, weekStart)
+  };
 }
 
 function calculateHabitCompletionRate_(habits, logs, range) {

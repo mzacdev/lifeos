@@ -12,25 +12,56 @@
     <?!= include('Styles'); ?>
   </head>
   <body aria-busy="true">
-    <div class="app-shell">
-      <aside class="sidebar" id="sidebar">
+    <div class="app-shell" id="appShell">
+      <div class="sidebar-backdrop" id="sidebarBackdrop" hidden></div>
+
+      <aside class="sidebar" id="sidebar" aria-label="Primary">
         <div class="brand">
-          <div class="brand-mark">L</div>
-          <div>
+          <div class="brand-mark" aria-hidden="true">L</div>
+          <div class="brand-copy">
             <strong><?= appName ?></strong>
             <span>Google Edition</span>
           </div>
+          <button class="icon-button sidebar-collapse" id="collapseSidebarButton" type="button" aria-label="Collapse sidebar" title="Collapse sidebar">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6 9 12l6 6"/></svg>
+          </button>
         </div>
-        <nav class="nav">
-          <button class="nav-item active" data-view="dashboard">Dashboard</button>
-          <button class="nav-item" data-view="tasks">Tasks</button>
-          <button class="nav-item" data-view="habits">Habits</button>
-          <button class="nav-item" data-view="expenses">Expenses</button>
-          <button class="nav-item" data-view="journal">Journal</button>
-          <button class="nav-item" data-view="calendar">Calendar</button>
-          <button class="nav-item" data-view="ai">AI Assistant</button>
-          <button class="nav-item" data-view="settings">Settings</button>
+
+        <nav class="nav" aria-label="Modules">
+          <button class="nav-item active" data-view="dashboard" type="button">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="3" width="8" height="5" rx="2"/><rect x="13" y="10" width="8" height="11" rx="2"/><rect x="3" y="13" width="8" height="8" rx="2"/></svg>
+            <span>Dashboard</span>
+          </button>
+          <button class="nav-item" data-view="tasks" type="button">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"/><path d="M4.5 6.5 6 8l2.5-3"/><path d="M4.5 12.5 6 14l2.5-3"/><path d="M4.5 18.5 6 20l2.5-3"/></svg>
+            <span>Tasks</span>
+          </button>
+          <button class="nav-item" data-view="habits" type="button">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/></svg>
+            <span>Habits</span>
+          </button>
+          <button class="nav-item" data-view="expenses" type="button">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18"/><path d="M8 14h3"/></svg>
+            <span>Expenses</span>
+          </button>
+          <button class="nav-item" data-view="journal" type="button">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h9a2 2 0 0 1 2 2v14H8a3 3 0 0 1-3-3V6a2 2 0 0 1 2-2Z"/><path d="M8 4v16"/><path d="M11 9h5M11 13h5"/></svg>
+            <span>Journal</span>
+          </button>
+          <button class="nav-item" data-view="calendar" type="button">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4M16 3v4M3 10h18"/></svg>
+            <span>Calendar</span>
+          </button>
+          <button class="nav-item" data-view="ai" type="button">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 13.8 8.2 19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8L12 3Z"/><path d="M19 15.5 19.7 17.3 21.5 18l-1.8.7L19 20.5l-.7-1.8L16.5 18l1.8-.7L19 15.5Z"/></svg>
+            <span>AI Assistant</span>
+          </button>
+          <button class="nav-item" data-view="settings" type="button">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9c.3.6.9 1 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/></svg>
+            <span>Settings</span>
+          </button>
         </nav>
+
         <div class="sidebar-footer">
           <span>v<?= version ?></span>
         </div>
@@ -38,61 +69,143 @@
 
       <div class="main">
         <header class="topbar">
-          <button class="icon-button" id="menuButton" aria-label="Toggle menu">☰</button>
-          <div>
-            <h1 id="pageTitle">Dashboards</h1>
+          <button class="icon-button" id="menuButton" type="button" aria-label="Toggle menu" aria-controls="sidebar" aria-expanded="false">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+          </button>
+          <div class="topbar-copy">
+            <h1 id="pageTitle">Dashboard</h1>
             <p id="pageSubtitle">Your life, your system.</p>
           </div>
           <div class="topbar-actions">
             <button class="ghost-button hidden" id="addHomeButton" type="button">Add to Home</button>
-            <button class="ghost-button" id="refreshButton">Refresh</button>
+            <button class="ghost-button" id="refreshButton" type="button">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.2-5.5"/><path d="M20 5v5h-5"/></svg>
+              Refresh
+            </button>
           </div>
         </header>
 
-        <div id="banner" class="banner hidden"></div>
+        <div id="banner" class="banner hidden" role="status"></div>
 
         <main class="content">
           <section class="view active" id="view-dashboard">
-            <div class="filters card">
-              <label>
-                Start
-                <input type="date" id="filterStart" />
-              </label>
-              <label>
-                End
-                <input type="date" id="filterEnd" />
-              </label>
-              <button class="primary-button" id="applyFilters">Apply</button>
+            <div class="dashboard-toolbar card">
+              <div class="dashboard-toolbar-copy">
+                <strong>Daily command center</strong>
+                <span class="muted" id="dashboardRangeLabel">Filter task stats by date range</span>
+              </div>
+              <div class="filters compact-filters">
+                <label>
+                  Start
+                  <input type="date" id="filterStart" />
+                </label>
+                <label>
+                  End
+                  <input type="date" id="filterEnd" />
+                </label>
+                <div class="filter-presets" role="group" aria-label="Date presets">
+                  <button class="small-button" type="button" data-range="today">Today</button>
+                  <button class="small-button" type="button" data-range="week">7 days</button>
+                  <button class="small-button is-active" type="button" data-range="month">This month</button>
+                </div>
+                <button class="primary-button" id="applyFilters" type="button">Apply</button>
+              </div>
             </div>
 
+            <div class="overview-grid" id="dailyOverview"></div>
             <div class="stats-grid" id="statsGrid"></div>
 
             <div class="two-col">
               <article class="card">
-                <h2>Tasks</h2>
-                <div id="taskChart" class="chart"></div>
+                <div class="card-heading">
+                  <div>
+                    <h2>Today's priorities</h2>
+                    <p class="card-kicker">Open tasks that need attention first</p>
+                  </div>
+                  <button class="ghost-button small-link" type="button" data-open-view="tasks">View tasks</button>
+                </div>
+                <div id="todayPriorities" class="stack"></div>
               </article>
               <article class="card">
-                <h2>This month</h2>
-                <div id="financeChart" class="chart"></div>
+                <div class="card-heading">
+                  <div>
+                    <h2>Habit progress</h2>
+                    <p class="card-kicker">Today's completions from your tracker</p>
+                  </div>
+                  <button class="ghost-button small-link" type="button" data-open-view="habits">View habits</button>
+                </div>
+                <div id="habitProgress" class="stack"></div>
               </article>
             </div>
 
             <div class="two-col">
               <article class="card">
-                <h2>Upcoming deadlines</h2>
+                <div class="card-heading">
+                  <div>
+                    <h2>Financial overview</h2>
+                    <p class="card-kicker">This month's income and spending</p>
+                  </div>
+                </div>
+                <div id="financialOverview" class="finance-summary"></div>
+                <div id="financeChart" class="chart"></div>
+              </article>
+              <article class="card">
+                <div class="card-heading">
+                  <div>
+                    <h2>Weekly productivity</h2>
+                    <p class="card-kicker">Task status in range and this week's habit checks</p>
+                  </div>
+                </div>
+                <h3 class="subhead">Tasks</h3>
+                <div id="taskChart" class="chart"></div>
+                <h3 class="subhead">Habit checks this week</h3>
+                <div id="weeklyProductivity" class="chart"></div>
+              </article>
+            </div>
+
+            <div class="two-col">
+              <article class="card">
+                <div class="card-heading">
+                  <div>
+                    <h2>Upcoming deadlines</h2>
+                    <p class="card-kicker">Next open tasks with a due date</p>
+                  </div>
+                </div>
                 <div id="upcomingList" class="stack"></div>
               </article>
               <article class="card">
-                <h2>Recent activity</h2>
+                <div class="card-heading">
+                  <div>
+                    <h2>Recent activities</h2>
+                    <p class="card-kicker">Latest task, finance, and journal updates</p>
+                  </div>
+                </div>
                 <div id="activityList" class="stack"></div>
               </article>
             </div>
 
-            <article class="card">
-              <h2>Today's calendar</h2>
-              <div id="todayCalendarList" class="stack"></div>
-            </article>
+            <div class="two-col">
+              <article class="card">
+                <div class="card-heading">
+                  <div>
+                    <h2>Today's calendar</h2>
+                    <p class="card-kicker">Events from your default Google Calendar</p>
+                  </div>
+                  <button class="ghost-button small-link" type="button" data-open-view="calendar">Open calendar</button>
+                </div>
+                <div id="todayCalendarList" class="stack"></div>
+              </article>
+              <article class="card insight-card">
+                <div class="card-heading">
+                  <div>
+                    <h2>Gemini AI daily insight</h2>
+                    <p class="card-kicker">Read-only guidance from your LifeOS data</p>
+                  </div>
+                  <button class="ghost-button small-link" id="refreshInsightButton" type="button">Refresh insight</button>
+                </div>
+                <div id="geminiInsight" class="insight-body md-content empty">Insight will appear after LifeOS loads.</div>
+              </article>
+            </div>
           </section>
 
           <section class="view" id="view-tasks"><?!= include('modules/Tasks'); ?></section>
@@ -128,8 +241,8 @@
       </div>
     </div>
 
-    <div id="toast" class="toast hidden"></div>
-    <div id="loading" class="loading-overlay" role="status" aria-live="polite" aria-label="Loading">
+    <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+    <div id="loading" class="loading-overlay hidden" role="status" aria-live="polite" aria-label="Loading">
       <div class="spinner" aria-hidden="true"></div>
     </div>
     <?!= include('Scripts'); ?>

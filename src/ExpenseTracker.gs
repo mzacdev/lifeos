@@ -4,9 +4,18 @@ var EXPENSE_CATEGORIES = ['Food', 'Transportation', 'Shopping', 'Bills', 'Entert
 function getExpenseTrackerData(filters) {
   try {
     assertAuthorized_();
-    initializeDatabase_();
+    ensureDatabaseReady_();
 
     filters = filters || {};
+    return withDataCacheMode_(filters, function () {
+      return loadExpenseTrackerData_(filters);
+    });
+  } catch (error) {
+    return handleError_(error);
+  }
+}
+
+function loadExpenseTrackerData_(filters) {
     var month = isValidMonthKey_(filters.month) ? filters.month : monthKey_(today_());
     var query = sanitizeText_(filters.query, 120).toLowerCase();
     var type = sanitizeText_(filters.type, 20);
@@ -55,9 +64,6 @@ function getExpenseTrackerData(filters) {
         { label: 'Expenses', value: expenses }
       ]
     });
-  } catch (error) {
-    return handleError_(error);
-  }
 }
 
 function createExpense(payload) {
