@@ -1,6 +1,6 @@
 # LifeOS – Google Edition
 
-**Version:** 1.0.0  
+**Version:** 2.1.0  
 **Project Type:** Personal Productivity & Life Management System  
 **Platform:** Google Workspace  
 **Development Environment:** Cursor IDE  
@@ -35,13 +35,13 @@ The primary objective is to create a lightweight, responsive, modular, and intel
 
 ## Current Status
 
-LifeOS v1.0.0 is implemented and deployed for personal use.
+LifeOS v2.1.0 records assistant conversations and actions in `AI_LOGS`, then reuses a previous result when the same prompt is asked against the same LifeOS data. v2.0.0 added confirm-then-write prompt CRUD. v1.0.0 remains the earlier deployed baseline: form CRUD, read-only Gemini advice, and optional Calendar, Drive, and Gmail.
 
-Phases 1–5 are complete in source: foundation, core modules, the Gemini assistant, optional Google Calendar, Drive backup, and Gmail integrations, plus a versioned production web app that matches current source.
+Phases 1–5 are complete in source. Phase 6 adds prompt-based create, update, and delete for Tasks, Habits, Expenses, and Journal. Gemini proposes changes from one compact catalog call. LifeOS validates the proposal and writes Sheets only after the owner confirms. Phase 7 stores those conversations and confirmed actions so a repeated prompt can skip Gemini.
 
-The signed-in owner web app loads real Sheets data, all eight modules, and live Gemini replies. Residual quality and access-control notes remain in [Section 12](#12-development-roadmap). Personal v1 use can continue with those notes open.
+The signed-in owner web app loads real Sheets data, all eight modules, and live Gemini replies. Residual quality and access-control notes remain in [Section 12](#12-development-roadmap). After `clasp push`, a versioned production deploy is still required before the pinned web app URL serves v2.1.
 
-Journal attachments stay deferred.
+Journal attachments stay deferred. Schema version is `3` because `AI_LOGS` is a new worksheet. Existing TASKS, HABITS, HABIT_LOGS, EXPENSES, JOURNAL, and SETTINGS columns stay unchanged.
 
 ---
 
@@ -151,6 +151,7 @@ lifeos/
 │   ├── ExpenseTracker.gs
 │   ├── Journal.gs
 │   ├── GeminiService.gs
+│   ├── PromptActions.gs
 │   ├── Integrations.gs
 │   ├── CalendarService.gs
 │   ├── DriveService.gs
@@ -258,7 +259,30 @@ The system creates the following worksheets.
 | key | Configuration key |
 | value | Configuration value |
 
-Current keys include `schema_version`, `timezone`, `currency`, `initialized_at`, Drive folder ids, last backup/report markers, and Gmail schedule flags. Schema version is `2`.
+Current keys include `schema_version`, `timezone`, `currency`, `initialized_at`, Drive folder ids, last backup/report markers, and Gmail schedule flags. Schema version is `3`.
+
+## 5.7 AI_LOGS
+
+| Field | Description |
+|---|---|
+| log_id | Unique identifier |
+| created_at | Record timestamp |
+| source | `assistant` or `dashboard_insight` |
+| event | `prompt`, `insight`, `apply`, or `cancel` |
+| prompt | Original user prompt |
+| prompt_key | Normalized prompt used for repeat matching |
+| fingerprint | Hash of the LifeOS data used for that prompt |
+| kind | `advise`, `clarify`, `write`, `insight`, `apply`, `cancel`, or `error` |
+| answer | Assistant reply or apply result |
+| actions_json | Validated write actions, including record IDs, used only to rebuild a proposal |
+| proposal_id | Linked write proposal |
+| gemini_called | Whether that event called Gemini |
+| reused_from | Earlier log id when the result was reused |
+| outcome | `pending`, `applied`, `cancelled`, `partial`, `failed`, `advise`, `clarify`, `advised`, or `reused` |
+| model | Gemini model used or reused |
+| used_data | Routed LifeOS modules for that prompt |
+
+LifeOS keeps the newest 400 log rows. Logging does not invalidate the Sheets read cache.
 
 ## Database Rules
 
@@ -292,6 +316,7 @@ Display:
 - Upcoming deadlines as a chronological timeline.
 - Recent activity feed.
 - Gemini AI daily insight, when the API key is configured.
+- A floating LifeOS assistant bot at the bottom of the dashboard. Open it to ask a question or propose a confirmed record change without leaving the dashboard. Repeated prompts reuse the assistant log when LifeOS data is unchanged.
 
 The date filter defaults to the first of the current month through today. Presets are **Today**, **7 days**, and **This month**. Range completion uses that filter. Open-task counts, today's habits, cash flow, and upcoming deadlines stay current. On the first day of a month, **This month** is a one-day slice, so later deadlines in the month drop out of the range completion note until the end date is widened.
 
@@ -433,9 +458,21 @@ Example prompts:
 
 "Help me plan tomorrow based on my pending tasks."
 
-The assistant is read-only. It returns advice in the UI and does not write records to Sheets. Replies are rendered as markdown after HTML is escaped.
+"Add a high priority task due tomorrow."
 
-The dashboard also requests a concise daily insight from the same assistant. That insight is cached in the browser for the current date and can be refreshed on demand.
+"Check in my habit for today."
+
+"Log RM12 lunch today."
+
+Question-style prompts still return advice. Create, update, delete, and habit check-in prompts for Tasks, Habits, Expenses, and Journal return a proposal. LifeOS writes Sheets only after **Confirm**. Cancel discards the proposal. A prompt may propose up to 5 changes. Habit delete archives the habit and leaves existing logs in `HABIT_LOGS`. Completing a task is an update to `Completed`. A habit check-in writes `HABIT_LOGS` for the named date, defaulting to today.
+
+Each new assistant prompt makes one Gemini call. Confirm, Cancel, matching, validation, and apply stay in Apps Script and do not call Gemini again. Advice replies are rendered as markdown after HTML is escaped. Proposal labels are escaped text.
+
+LifeOS writes every assistant prompt, dashboard insight, confirm, and cancel to `AI_LOGS`. If the same prompt is asked again and the routed LifeOS data fingerprint is unchanged, LifeOS reuses the stored advice or rebuilds the stored proposal after revalidating the records. A reused reply does not call Gemini. After records change, or after a write is applied, the next identical prompt calls Gemini again. Recent confirmed actions are also sent with a new Gemini catalog so later proposals can follow the same mapping style. The AI Assistant page shows the log and the Gemini-call / reuse counts.
+
+The same assistant is available from the dashboard as a floating bot at the bottom of the page. It uses the same prompt, confirmation, apply, logging, and reuse flow as the AI Assistant page.
+
+The dashboard also requests a concise daily insight from `askGemini`. That insight is cached in the browser for the current date and can be refreshed on demand. A non-refresh insight can reuse a matching `AI_LOGS` entry. **Refresh insight** always calls Gemini. A confirmed prompt write refreshes Sheets-backed screens and does not auto-refresh the daily insight.
 
 ## Module 7: Calendar, Drive, and Gmail
 
@@ -471,7 +508,10 @@ Gmail sends only to the owner address stored as `OWNER_EMAIL`.
 - Validate user input.
 - Only send relevant data to Gemini.
 - Do not send unnecessary personal information.
-- Do not allow AI responses to directly modify database records without explicit user confirmation.
+- Gemini may propose Task, Habit, Expense, and Journal writes. Do not allow AI responses to modify database records without explicit user confirmation.
+- Use one Gemini call per new assistant prompt. Apply, confirm, cancel, ID matching, validation, logging, and repeated-prompt reuse stay local.
+- Send only the routed compact catalog. Reuse the Sheets read cache. Do not auto-retry Gemini after a quota or empty-response error.
+- Reuse a stored assistant result only when the normalized prompt and LifeOS data fingerprint both match.
 - Do not assume a particular Gemini model is always available. Make the model configurable through Script Properties.
 
 If `GEMINI_MODEL` is empty, the backend falls back to `gemini-3.5-flash-lite`.
@@ -793,6 +833,26 @@ Calendar, Drive backup, monthly report export, and Gmail send-now plus optional 
 
 CRUD, integrity, validation, layouts, and security were reviewed. The signed-in production web app was then opened as the owner account: Dashboard, Tasks, Habits, Expenses, Journal, Calendar, AI Assistant, and Settings all loaded real data. Gemini answered from the live Sheets records. The production deployment matches current source and remains restricted to the owner.
 
+## Phase 6 – Prompt CRUD
+
+- [x] Interpret assistant prompts as advice, clarification, or a write proposal.
+- [x] Propose Task, Habit, Expense, and Journal changes from a simple prompt, including habit check-in.
+- [x] Require confirmation before any prompt-based Sheets write.
+- [x] Keep one Gemini call per prompt and apply confirmed changes locally.
+- [x] Bump the app version to 2.0.0 without changing the Sheets schema.
+
+Prompt CRUD is in source. After clasp push, redeploy the versioned web app so the live URL serves v2. Residual v1 quality notes below remain later patch items.
+
+## Phase 7 – Assistant logs
+
+- [x] Record assistant prompts, dashboard insights, confirms, and cancels in `AI_LOGS`.
+- [x] Reuse a previous result for a repeated prompt when LifeOS data is unchanged.
+- [x] Revalidate a reused write proposal before showing Confirm again.
+- [x] Show reuse status and recent logs on the AI Assistant page.
+- [x] Bump the app version to 2.1.0 and the schema version to 3 for the new worksheet.
+
+Assistant logging is in source. After clasp push, redeploy the versioned web app so the live URL serves v2.1. The first load creates `AI_LOGS` and leaves existing records intact.
+
 ## Known issues
 
 These items were listed before the v1 checkup and are now closed:
@@ -909,6 +969,21 @@ LifeOS v1.0.0 is considered complete when:
 - Deployment through clasp is working.
 
 v1.0.0 is complete for personal use: the production web app is accessible to the owner, the listed modules work against Sheets, Gemini can analyze live data, and clasp deployment is in place. Residual items in Section 12 are follow-up quality notes for a later patch.
+
+LifeOS v2.0.0 additionally requires prompt-based CRUD with confirmation:
+
+- A simple assistant prompt can propose Task, Habit, Expense, and Journal changes, including habit check-in.
+- Gemini does not write Sheets until the owner confirms the proposal.
+- Confirm and apply do not make a second Gemini call.
+- Existing v1 records remain intact because prompt CRUD did not change those worksheets.
+
+LifeOS v2.1.0 additionally requires assistant logging and repeated-prompt reuse:
+
+- Assistant conversations and confirm/cancel actions are stored in `AI_LOGS`.
+- A repeated prompt with unchanged LifeOS data reuses the stored result and skips Gemini.
+- Schema version is `3` so existing databases gain the `AI_LOGS` worksheet without rewriting other records.
+
+v2.1.0 is implemented in source. The live pinned web app serves v2.1 only after a versioned clasp deploy.
 
 ---
 

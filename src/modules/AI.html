@@ -1,32 +1,35 @@
 <div class="module-header">
   <div>
     <h2>Gemini AI Assistant</h2>
-    <p class="page-copy" id="aiStatus">Checking Gemini configuration...</p>
+    <p class="page-copy" id="aiStatus" data-ai="status">Checking Gemini configuration...</p>
   </div>
 </div>
 
-<div class="ai-layout">
+<div class="ai-layout" data-ai-root>
   <article class="panel ai-composer">
     <div class="card-heading">
       <div>
         <h2>Ask LifeOS</h2>
-        <p class="card-kicker">Answers stay read-only and use your current database</p>
+        <p class="card-kicker">Questions get advice. Record changes wait for your confirmation.</p>
       </div>
     </div>
-    <div class="prompt-row" id="aiPromptRow">
+    <div class="prompt-row" id="aiPromptRow" data-ai="prompts">
       <button class="small-button" type="button" data-prompt="Help me prioritize today's tasks.">Prioritize today</button>
       <button class="small-button" type="button" data-prompt="Analyze my expenses this month.">Analyze expenses</button>
       <button class="small-button" type="button" data-prompt="Which habits have I consistently missed?">Missed habits</button>
       <button class="small-button" type="button" data-prompt="Give me a productivity summary for this week.">Weekly summary</button>
       <button class="small-button" type="button" data-prompt="Help me plan tomorrow based on my pending tasks.">Plan tomorrow</button>
+      <button class="small-button" type="button" data-prompt="Add a high priority task due tomorrow.">Add task</button>
+      <button class="small-button" type="button" data-prompt="Check in my habit for today.">Check in habit</button>
+      <button class="small-button" type="button" data-prompt="Log RM12 lunch today.">Log lunch</button>
     </div>
-    <form id="aiForm" class="form-grid">
+    <form id="aiForm" class="form-grid" data-ai="form">
       <label>
         Ask LifeOS
-        <textarea id="aiPrompt" rows="6" maxlength="2000" placeholder="Ask about your tasks, habits, expenses, or journal." required enterkeyhint="send"></textarea>
+        <textarea id="aiPrompt" data-ai="prompt" rows="6" maxlength="2000" placeholder="Ask about your data, or say what to add, update, or delete." required enterkeyhint="send"></textarea>
       </label>
       <div class="modal-actions">
-        <button class="primary-button" type="submit">Ask assistant</button>
+        <button class="primary-button" id="aiSubmitButton" data-ai="submit" type="submit">Ask assistant</button>
       </div>
     </form>
   </article>
@@ -35,9 +38,30 @@
     <div class="card-heading">
       <div>
         <h2>Response</h2>
-        <p class="card-kicker">Gemini replies appear here after each question</p>
+        <p class="card-kicker">Advice appears here. Proposed changes stay pending until you confirm.</p>
       </div>
     </div>
-    <div id="aiAnswer" class="journal-content empty">Ask a question to get a response based on your LifeOS data.</div>
+    <p class="muted ai-reuse-note hidden" data-ai="meta"></p>
+    <div id="aiAnswer" class="journal-content empty" data-ai="answer">Ask a question or describe a change to get started.</div>
+    <div id="aiProposal" class="ai-proposal hidden" data-ai="proposal">
+      <p class="ai-proposal-warning hidden" id="aiProposalWarning" data-ai="warning">This proposal deletes or archives records. Confirm only if those changes are correct.</p>
+      <ul id="aiProposalList" class="ai-proposal-list" data-ai="proposalList"></ul>
+      <div class="modal-actions">
+        <button class="ghost-button" id="aiProposalCancel" data-ai="cancel" type="button">Cancel</button>
+        <button class="primary-button" id="aiProposalConfirm" data-ai="confirm" type="button">Confirm changes</button>
+      </div>
+    </div>
   </article>
 </div>
+
+<article class="panel ai-log-panel">
+  <div class="card-heading">
+    <div>
+      <h2>Assistant log</h2>
+      <p class="card-kicker" id="aiLogStats">Conversations and confirmed actions are saved so repeated prompts can skip Gemini.</p>
+    </div>
+  </div>
+  <div id="aiLogList" class="ai-log-list">
+    <p class="muted">Assistant activity will appear here after the first prompt.</p>
+  </div>
+</article>

@@ -12,7 +12,11 @@
     deferredInstallPrompt: null,
     insight: null,
     insightRequested: false,
-    journalDay: ''
+    journalDay: '',
+    aiBusy: false,
+    aiProposalId: '',
+    aiRoot: null,
+    assistantDockOpen: false
   };
 
   const MORE_VIEWS = ['journal', 'calendar', 'ai', 'settings'];
@@ -25,7 +29,7 @@
     expenses: ['Expenses', 'See where your money goes.'],
     journal: ['Journal', 'Reflect on the day.'],
     calendar: ['Calendar', 'See today and keep deadlines in view.'],
-    ai: ['AI Assistant', 'Ask LifeOS about your real data.'],
+    ai: ['AI Assistant', 'Ask for advice or propose a confirmed change.'],
     settings: ['Settings', 'Optional Google integrations and backups.']
   };
 
@@ -48,6 +52,8 @@
     setDefaultFilters();
     restoreSidebarState();
     restoreSessionCache();
+    syncAssistantBot();
+    loadGeminiStatus(document.getElementById('assistantDock'));
     bootstrap();
   });
 
@@ -76,6 +82,7 @@
     bindCalendarUi();
     bindSettingsUi();
     bindAiUi();
+    bindAssistantBot();
     document.getElementById('confirmCancel').addEventListener('click', closeConfirm);
     document.getElementById('confirmOk').addEventListener('click', () => {
       const action = state.confirmAction;
@@ -87,6 +94,7 @@
         closeMobileSidebar();
         closeMoreSheet();
         closeConfirm();
+        closeAssistantDock();
       }
     });
     window.addEventListener('resize', () => {
@@ -480,6 +488,7 @@
     document.getElementById('pageSubtitle').textContent = titles[view][1];
     closeMobileSidebar();
     closeMoreSheet();
+    syncAssistantBot();
     loadCurrentView();
     window.scrollTo(0, 0);
   }
@@ -487,6 +496,7 @@
   function loadCurrentView(forceRefresh) {
     if (state.view === 'dashboard') {
       loadDashboard(forceRefresh);
+      loadGeminiStatus(document.getElementById('assistantDock'));
       return;
     }
     if (state.view === 'tasks') {
@@ -513,7 +523,10 @@
       loadSettings();
       return;
     }
-    if (state.view === 'ai') loadGeminiStatus();
+    if (state.view === 'ai') {
+      loadGeminiStatus(document.getElementById('view-ai'));
+      loadAiLogs();
+    }
   }
 
   function loadDashboard(forceRefresh) {
@@ -776,7 +789,10 @@
         target.className = 'insight-body empty';
         target.innerHTML = emptyState('Insight unavailable', error.message || 'Unable to get a Gemini insight.');
       })
-      .askGemini({ prompt: 'Give me a concise daily productivity insight for today based on my tasks, habits, expenses, and journal. Keep it practical and specific. Use short headings and bullet points.' });
+      .askGemini({
+        prompt: 'Give me a concise daily productivity insight for today based on my tasks, habits, expenses, and journal. Keep it practical and specific. Use short headings and bullet points.',
+        forceRefresh: Boolean(force)
+      });
   }
 
   function loadTodayCalendar(forceRefresh, done) {
@@ -1856,57 +1872,311 @@
     }], loadSettings);
   }
 
-  function bindAiUi() {
-    document.getElementById('aiForm').addEventListener('submit', askAssistant);
-    document.getElementById('aiPromptRow').addEventListener('click', (event) => {
-      const button = event.target.closest('button[data-prompt]');
-      if (!button) return;
-      document.getElementById('aiPrompt').value = button.dataset.prompt;
-      askAssistant(event);
+  function aiNode(name, root) {
+    const scope = root || state.aiRoot || document.getElementById('view-ai');
+    return scope ? scope.querySelector('[data-ai="' + name + '"]') : null;
+  }
+
+  function setAiRootFromEvent(event) {
+    const root = event && event.target ? event.target.closest('[data-ai-root]') : null;
+    if (root) state.aiRoot = root;
+    return state.aiRoot;
+  }
+
+  function bindAiRoot(root) {
+    if (!root) return;
+    const form = aiNode('form', root);
+    const prompts = aiNode('prompts', root);
+    const cancel = aiNode('cancel', root);
+    const confirm = aiNode('confirm', root);
+    if (form) form.addEventListener('submit', askAssistant);
+    if (prompts) {
+      prompts.addEventListener('click', (event) => {
+        const button = event.target.closest('button[data-prompt]');
+        if (!button) return;
+        state.aiRoot = root;
+        const prompt = aiNode('prompt', root);
+        if (prompt) prompt.value = button.dataset.prompt;
+        askAssistant(event);
+      });
+    }
+    if (cancel) cancel.addEventListener('click', (event) => {
+      setAiRootFromEvent(event);
+      cancelAiProposal();
+    });
+    if (confirm) confirm.addEventListener('click', (event) => {
+      setAiRootFromEvent(event);
+      confirmAiProposal();
     });
   }
 
-  function loadGeminiStatus() {
+  function bindAiUi() {
+    document.querySelectorAll('[data-ai-root]').forEach(bindAiRoot);
+  }
+
+  function bindAssistantBot() {
+    document.getElementById('assistantBotButton').addEventListener('click', toggleAssistantDock);
+    document.getElementById('assistantDockClose').addEventListener('click', closeAssistantDock);
+  }
+
+  function syncAssistantBot() {
+    const bot = document.getElementById('assistantBot');
+    const onDashboard = state.view === 'dashboard';
+    bot.classList.toggle('hidden', !onDashboard);
+    document.body.classList.toggle('assistant-bot-visible', onDashboard);
+    if (!onDashboard) closeAssistantDock();
+  }
+
+  function toggleAssistantDock() {
+    if (state.assistantDockOpen) closeAssistantDock();
+    else openAssistantDock();
+  }
+
+  function openAssistantDock() {
+    const dock = document.getElementById('assistantDock');
+    const button = document.getElementById('assistantBotButton');
+    state.assistantDockOpen = true;
+    state.aiRoot = dock;
+    dock.classList.remove('hidden');
+    button.setAttribute('aria-expanded', 'true');
+    button.setAttribute('aria-label', 'Close LifeOS assistant');
+    loadGeminiStatus(dock);
+    const prompt = aiNode('prompt', dock);
+    if (prompt) prompt.focus();
+  }
+
+  function closeAssistantDock() {
+    const dock = document.getElementById('assistantDock');
+    const button = document.getElementById('assistantBotButton');
+    if (!dock || !button) return;
+    state.assistantDockOpen = false;
+    dock.classList.add('hidden');
+    button.setAttribute('aria-expanded', 'false');
+    button.setAttribute('aria-label', 'Open LifeOS assistant');
+  }
+
+  function loadGeminiStatus(root) {
+    const target = aiNode('status', root) || document.getElementById('aiStatus');
+    if (!target) return;
     google.script.run
       .withSuccessHandler((result) => {
-        const target = document.getElementById('aiStatus');
         if (!result || !result.success) {
           target.textContent = (result && result.message) || 'Unable to check Gemini.';
           return;
         }
+        const compact = root && root.id === 'assistantDock';
         target.textContent = result.data.configured
-          ? 'Using ' + (result.data.model || 'gemini-3.5-flash-lite') + '. Answers stay read-only until you confirm any change.'
-          : 'Add GEMINI_API_KEY and GEMINI_MODEL in Apps Script Script Properties.';
+          ? (compact
+            ? 'Advice now. Changes wait for Confirm.'
+            : 'Using ' + (result.data.model || 'gemini-3.5-flash-lite') + '. Questions get advice. Record changes wait for confirmation.')
+          : (compact
+            ? 'Add GEMINI_API_KEY in Script Properties.'
+            : 'Add GEMINI_API_KEY and GEMINI_MODEL in Apps Script Script Properties.');
       })
       .withFailureHandler((error) => {
-        document.getElementById('aiStatus').textContent = error.message || 'Unable to check Gemini.';
+        target.textContent = error.message || 'Unable to check Gemini.';
       })
       .getGeminiStatus();
   }
 
-  function askAssistant(event) {
-    event.preventDefault();
-    const prompt = document.getElementById('aiPrompt').value;
-    const target = document.getElementById('aiAnswer');
-    target.className = 'journal-content';
-    target.innerHTML = skeletonLines();
+  function setAiBusy(isBusy) {
+    state.aiBusy = isBusy;
+    document.querySelectorAll('[data-ai="submit"], [data-ai="confirm"]').forEach((button) => {
+      button.disabled = isBusy;
+    });
+  }
+
+  function setAiMeta(text, root) {
+    const meta = aiNode('meta', root || state.aiRoot);
+    if (!meta) return;
+    meta.textContent = text || '';
+    meta.classList.toggle('hidden', !text);
+  }
+
+  function loadAiLogs() {
+    const list = document.getElementById('aiLogList');
+    const stats = document.getElementById('aiLogStats');
+    if (!list) return;
     google.script.run
       .withSuccessHandler((result) => {
+        if (!result || !result.success) {
+          list.innerHTML = '<p class="muted">' + escapeHtml((result && result.message) || 'Unable to load assistant logs.') + '</p>';
+          return;
+        }
+        const data = result.data || {};
+        const summary = data.stats || {};
+        if (stats) {
+          stats.textContent = (summary.prompts || 0) + ' prompts · ' + (summary.geminiCalls || 0) + ' Gemini calls · ' + (summary.reused || 0) + ' reused · ' + (summary.confirmed || 0) + ' confirmed';
+        }
+        const logs = data.logs || [];
+        if (!logs.length) {
+          list.innerHTML = '<p class="muted">Assistant activity will appear here after the first prompt.</p>';
+          return;
+        }
+        list.innerHTML = logs.map((entry) => {
+          const title = entry.prompt || entry.answer || 'Assistant event';
+          const flags = [
+            entry.event,
+            entry.kind,
+            entry.geminiCalled ? 'Gemini' : 'No Gemini',
+            entry.reusedFrom ? 'Reused' : '',
+            entry.outcome
+          ].filter(Boolean).join(' · ');
+          const labels = (entry.labels || []).length ? '<p class="muted">' + escapeHtml(entry.labels.join('; ')) + '</p>' : '';
+          return '<article class="ai-log-item"><strong>' + escapeHtml(title) + '</strong><p class="muted">' + escapeHtml((entry.createdAt || '') + ' · ' + flags) + '</p>' + labels + '</article>';
+        }).join('');
+      })
+      .withFailureHandler((error) => {
+        list.innerHTML = '<p class="muted">' + escapeHtml(error.message || 'Unable to load assistant logs.') + '</p>';
+      })
+      .getAiLogs();
+  }
+
+  function hideAiProposal(root) {
+    const scope = root || state.aiRoot;
+    state.aiProposalId = '';
+    const panel = aiNode('proposal', scope);
+    const list = aiNode('proposalList', scope);
+    const warning = aiNode('warning', scope);
+    const actions = aiNode('proposalActions', scope);
+    if (panel) panel.classList.add('hidden');
+    if (list) list.innerHTML = '';
+    if (warning) warning.classList.add('hidden');
+    if (actions) actions.classList.add('hidden');
+  }
+
+  function renderAiProposal(data) {
+    const panel = aiNode('proposal');
+    const list = aiNode('proposalList');
+    const warning = aiNode('warning');
+    if (!panel || !list || !warning) return;
+    state.aiProposalId = data.proposalId || '';
+    list.innerHTML = (data.actions || []).map((action) => {
+      return '<li class="' + (action.destructive ? 'is-destructive' : '') + '">' + escapeHtml(action.label || '') + '</li>';
+    }).join('');
+    warning.classList.toggle('hidden', !data.destructive);
+    panel.classList.remove('hidden');
+    const actions = aiNode('proposalActions');
+    if (actions) actions.classList.remove('hidden');
+  }
+
+  function askAssistant(event) {
+    event.preventDefault();
+    if (state.aiBusy) return;
+    setAiRootFromEvent(event);
+    const promptField = aiNode('prompt');
+    const target = aiNode('answer');
+    if (!promptField || !target) return;
+    const prompt = promptField.value;
+    if (state.aiProposalId) {
+      google.script.run.cancelPromptProposal({ proposalId: state.aiProposalId, prompt: promptField.value });
+    }
+    hideAiProposal();
+    setAiMeta('');
+    target.className = 'journal-content';
+    target.innerHTML = skeletonLines();
+    setAiBusy(true);
+    google.script.run
+      .withSuccessHandler((result) => {
+        setAiBusy(false);
         if (!result || !result.success) {
           target.className = 'journal-content empty';
           target.textContent = (result && result.message) || 'Unable to get an assistant response.';
           showToast(target.textContent, 'error');
           return;
         }
+        const data = result.data || {};
+        setAiMeta(data.reused ? 'Reused a previous response. No Gemini call.' : '');
+        if (data.kind === 'write') {
+          target.className = 'journal-content';
+          target.textContent = data.answer || 'Review the proposed changes.';
+          renderAiProposal(data);
+          if (state.view === 'ai') loadAiLogs();
+          return;
+        }
         target.className = 'journal-content md-content';
-        target.innerHTML = result.data.answer ? renderMarkdown(result.data.answer) : '';
+        target.innerHTML = data.answer ? renderMarkdown(data.answer) : '';
+        if (state.view === 'ai') loadAiLogs();
       })
       .withFailureHandler((error) => {
+        setAiBusy(false);
         target.className = 'journal-content empty';
         target.textContent = error.message || 'Unable to get an assistant response.';
         showToast(error.message || 'Unable to get an assistant response.', 'error');
       })
-      .askGemini({ prompt: prompt });
+      .interpretLifeOsPrompt({ prompt: prompt });
+  }
+
+  function cancelAiProposal() {
+    const proposalId = state.aiProposalId;
+    hideAiProposal();
+    setAiMeta('');
+    showToast('Proposed changes discarded.', 'success');
+    if (proposalId) {
+      google.script.run
+        .withSuccessHandler(() => {
+          if (state.view === 'ai') loadAiLogs();
+        })
+        .cancelPromptProposal({ proposalId: proposalId });
+    }
+  }
+
+  function confirmAiProposal() {
+    if (state.aiBusy || !state.aiProposalId) return;
+    const warning = aiNode('warning');
+    const destructive = warning && !warning.classList.contains('hidden');
+    const apply = () => {
+      setAiBusy(true);
+      google.script.run
+        .withSuccessHandler((result) => {
+          setAiBusy(false);
+          if (!result || !result.success) {
+            showToast((result && result.message) || 'Unable to save the proposed changes.', 'error');
+            return;
+          }
+          hideAiProposal();
+          clearDataSnapshotsKeepInsight();
+          const target = aiNode('answer');
+          if (target) {
+            target.className = 'journal-content';
+            target.textContent = result.message || 'Changes saved.';
+          }
+          showToast(result.message || 'Changes saved.', result.data && result.data.partial ? 'error' : 'success');
+          if (state.view === 'dashboard') loadDashboard(true);
+          if (state.view === 'ai') loadAiLogs();
+        })
+        .withFailureHandler((error) => {
+          setAiBusy(false);
+          showToast(error.message || 'Unable to save the proposed changes.', 'error');
+        })
+        .applyPromptProposal({ proposalId: state.aiProposalId });
+    };
+    if (destructive) {
+      openConfirm('Confirm record changes', 'This proposal deletes or archives records. Continue?', apply, 'Confirm changes');
+      return;
+    }
+    apply();
+  }
+
+  function clearDataSnapshotsKeepInsight() {
+    const cached = readClientCache() || {};
+    const insight = cached.insight;
+    const insightDate = cached.insightDate;
+    try {
+      localStorage.removeItem('lifeos.cache');
+      sessionStorage.removeItem('lifeos.cache');
+    } catch (error) {
+      // Storage can be unavailable in embedded web views.
+    }
+    state.dashboard = null;
+    state.tasks = [];
+    state.habits = null;
+    state.expenses = null;
+    state.journal = null;
+    if (insight && insightDate) {
+      saveSessionCache({ insight: insight, insightDate: insightDate });
+      state.insight = insight;
+    }
   }
 
   function money(value) {

@@ -272,7 +272,8 @@ function removeDefaultSheet_(spreadsheet) {
 
 function readSheetObjects_(sheetName) {
   var cacheKey = dataCacheKey_('sheet_' + sheetName);
-  if (!SKIP_DATA_CACHE_) {
+  var skipCache = SKIP_DATA_CACHE_ || sheetName === SHEETS.AI_LOGS;
+  if (!skipCache) {
     var cached = getCachedJson_(cacheKey);
     if (cached) {
       return cached;
@@ -282,7 +283,7 @@ function readSheetObjects_(sheetName) {
   var sheet = getSheet_(sheetName);
   var values = sheet.getDataRange().getValues();
   if (!values || values.length < 2) {
-    if (!SKIP_DATA_CACHE_) {
+    if (!skipCache) {
       putCachedJson_(cacheKey, [], DATA_CACHE_TTL_);
     }
     return [];
@@ -316,7 +317,7 @@ function readSheetObjects_(sheetName) {
     });
     rows.push(record);
   }
-  if (!SKIP_DATA_CACHE_) {
+  if (!skipCache) {
     putCachedJson_(cacheKey, rows, DATA_CACHE_TTL_);
   }
   return rows;

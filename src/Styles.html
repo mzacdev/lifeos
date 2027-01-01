@@ -635,6 +635,77 @@
   .prompt-row { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
   #aiAnswer { min-height: 120px; color: var(--text); white-space: normal; }
   #aiAnswer.md-content { color: var(--text); }
+  .ai-proposal { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--border); }
+  .ai-proposal-warning { margin: 0 0 12px; color: var(--danger); }
+  .ai-proposal-list { margin: 0 0 16px; padding-left: 18px; color: var(--text); display: grid; gap: 8px; }
+  .ai-proposal-list li.is-destructive { color: var(--danger); }
+  .ai-reuse-note { margin: 0 0 8px; font-size: 12px; }
+  .ai-log-panel { margin-top: 16px; }
+  .ai-log-list { display: grid; gap: 10px; }
+  .ai-log-item {
+    padding: 10px 12px;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: var(--bg);
+  }
+  .ai-log-item strong { display: block; }
+  .ai-log-item p { margin: 4px 0 0; }
+  .assistant-bot {
+    position: fixed;
+    right: 20px;
+    bottom: 20px;
+    z-index: 34;
+    display: grid;
+    justify-items: end;
+    gap: 12px;
+  }
+  .assistant-bot-button {
+    width: 56px;
+    height: 56px;
+    border: 0;
+    border-radius: 18px;
+    background: var(--accent);
+    color: #16131f;
+    display: grid;
+    place-items: center;
+    box-shadow: var(--shadow);
+  }
+  .assistant-bot-button svg { width: 24px; height: 24px; }
+  .assistant-dock {
+    width: min(400px, calc(100vw - 32px));
+    max-height: min(72dvh, 640px);
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr) auto auto auto;
+    gap: 12px;
+    padding: 14px;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    box-shadow: var(--shadow);
+  }
+  .assistant-dock.hidden { display: none; }
+  .assistant-dock-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .assistant-dock-head strong { display: block; }
+  .assistant-dock-head p { margin: 4px 0 0; font-size: 12px; }
+  .assistant-dock-close { display: inline-flex; }
+  .assistant-dock-body {
+    min-height: 0;
+    overflow: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+  .assistant-dock-body [data-ai="answer"] { min-height: 72px; color: var(--text); white-space: normal; }
+  .assistant-dock-prompts { margin-bottom: 0; flex-wrap: nowrap; overflow-x: auto; }
+  .assistant-dock-prompts .small-button { flex: none; }
+  .assistant-dock-form textarea { min-height: 72px; }
+  .assistant-dock-confirm { margin-top: 0; }
+  .assistant-dock .ai-proposal { margin-top: 12px; }
+  body.assistant-bot-visible .toast { bottom: 88px; }
+  #view-dashboard.active { padding-bottom: 72px; }
   .nav-item, .ghost-button, .primary-button, .danger-button, .small-button, .check-button, input, select, textarea {
     min-height: 36px;
   }
@@ -903,8 +974,9 @@
       overflow: auto;
       -webkit-overflow-scrolling: touch;
     }
+    #view-ai .ai-log-panel { order: 2; margin-top: 0; }
     #view-ai .ai-composer {
-      order: 2;
+      order: 3;
       position: sticky;
       bottom: calc(var(--bottom-nav-height) + var(--safe-bottom));
       z-index: 8;
@@ -918,6 +990,9 @@
     }
     #view-ai .prompt-row .small-button { flex: none; min-height: 44px; }
     #view-ai #aiPrompt { min-height: 72px; }
+    #view-ai .ai-proposal .modal-actions { display: grid; }
+    #view-ai .ai-proposal .ghost-button,
+    #view-ai .ai-proposal .primary-button { width: 100%; justify-content: center; }
     .settings-form .modal-actions, #exportReportButton, #backupNowButton { width: 100%; }
     #view-settings .task-actions { display: grid; }
     #view-settings .task-actions .ghost-button, #view-settings .task-actions .primary-button {
@@ -929,6 +1004,20 @@
       left: 12px;
       bottom: calc(12px + var(--bottom-nav-height) + var(--safe-bottom));
       min-width: 0;
+    }
+    .assistant-bot {
+      right: 12px;
+      bottom: calc(12px + var(--bottom-nav-height) + var(--safe-bottom));
+    }
+    .assistant-dock {
+      width: min(100vw - 24px, 420px);
+      max-height: min(68dvh, 560px);
+    }
+    body.assistant-bot-visible .toast {
+      bottom: calc(80px + var(--bottom-nav-height) + var(--safe-bottom));
+    }
+    body.keyboard-open .assistant-bot {
+      bottom: calc(12px + var(--safe-bottom));
     }
     body.keyboard-open .bottom-nav { display: none; }
     body.keyboard-open .content {

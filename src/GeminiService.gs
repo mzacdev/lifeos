@@ -32,15 +32,69 @@ function askGemini(payload) {
     }
 
     var context = buildGeminiContext_(prompt);
+    var promptKey = normalizePromptKey_(prompt);
+    var fingerprint = fingerprintAiContext_(context.payload);
+    if (!isTruthy_(payload.forceRefresh)) {
+      var reused = findReusableAiLog_(promptKey, fingerprint, 'dashboard_insight');
+      if (reused && sanitizeText_(reused.answer, 8000)) {
+        logAiEvent_({
+          source: 'dashboard_insight',
+          event: 'insight',
+          prompt: prompt,
+          promptKey: promptKey,
+          fingerprint: fingerprint,
+          kind: 'insight',
+          answer: reused.answer,
+          geminiCalled: false,
+          reusedFrom: reused.log_id,
+          outcome: 'reused',
+          model: config.model,
+          usedData: (context.usedData || []).join(',')
+        });
+        return ok_('Assistant response ready.', {
+          prompt: prompt,
+          answer: reused.answer,
+          model: config.model,
+          usedData: context.usedData,
+          reused: true,
+          geminiCalled: false
+        });
+      }
+    }
+
     var answer = callGemini_(config, prompt, context);
+    logAiEvent_({
+      source: 'dashboard_insight',
+      event: 'insight',
+      prompt: prompt,
+      promptKey: promptKey,
+      fingerprint: fingerprint,
+      kind: 'insight',
+      answer: answer,
+      geminiCalled: true,
+      outcome: 'advised',
+      model: config.model,
+      usedData: (context.usedData || []).join(',')
+    });
 
     return ok_('Assistant response ready.', {
       prompt: prompt,
       answer: answer,
       model: config.model,
-      usedData: context.usedData
+      usedData: context.usedData,
+      reused: false,
+      geminiCalled: true
     });
   } catch (error) {
+    logAiEvent_({
+      source: 'dashboard_insight',
+      event: 'insight',
+      prompt: payload && payload.prompt,
+      kind: 'error',
+      answer: error && error.message ? String(error.message) : 'Insight request failed.',
+      geminiCalled: true,
+      outcome: 'failed'
+    });
     return handleError_(error);
   }
 }
@@ -199,29 +253,66 @@ function summarizeJournalForAi_() {
 }
 
 function callGemini_(config, prompt, context) {
+  return requestGemini_(config, {
+    systemText: [
+      'You are LifeOS, a personal productivity assistant.',
+      'Use only the provided LifeOS data. Do not invent tasks, habits, money figures, or journal entries.',
+      'If data is missing, say so clearly.',
+      'Give practical, concise advice.',
+      'Never claim that you changed any records. The user must confirm any database change in the app.'
+    ].join(' '),
+    userText: 'User request:\n' + prompt + '\n\nLifeOS data:\n' + JSON.stringify(context.payload),
+    temperature: 0.4,
+    maxOutputTokens: 1024,
+    jsonMode: false
+  });
+}
+
+function callGeminiJson_(config, prompt, catalog) {
+  var text = requestGemini_(config, {
+    systemText: [
+      'You are LifeOS. Return JSON only.',
+      'intent must be advise, clarify, or write.',
+      'Use advise for questions and put a concise markdown answer in answer.',
+      'Use clarify when a write is vague, unmatched, or ambiguous, and explain what is missing in answer.',
+      'Use write only for proposed Task, Habit, Expense, or Journal changes.',
+      'A write may contain 1 to 5 actions. Each action needs module, action, and fields or match.',
+      'Modules: tasks, habits, expenses, journal.',
+      'Actions: create, update, delete, complete, archive.',
+      'For a habit check-in, use module habits and action complete. Match the habit and set fields.log_date. Use fields.completed false only to undo a check-in.',
+      'Use only IDs from the catalog. Never invent IDs, amounts, or records.',
+      'Dates must be YYYY-MM-DD. Resolve today, tomorrow, yesterday, and weekdays using the provided today value.',
+      'Return only changed fields. Do not claim that any record was already changed.',
+      'The user must confirm before LifeOS writes anything.',
+      'If recentConfirmed is present, reuse the same mapping style for similar prompts.'
+    ].join(' '),
+    userText: 'User request:\n' + prompt + '\n\nLifeOS catalog:\n' + JSON.stringify(catalog),
+    temperature: 0.2,
+    maxOutputTokens: 512,
+    jsonMode: true
+  });
+  return parseGeminiJson_(text);
+}
+
+function requestGemini_(config, options) {
   var url = GEMINI_API_BASE + encodeURIComponent(config.model) + ':generateContent';
+  var generationConfig = {
+    temperature: options.temperature,
+    maxOutputTokens: options.maxOutputTokens
+  };
+  if (options.jsonMode) {
+    generationConfig.responseMimeType = 'application/json';
+  }
+
   var body = {
     systemInstruction: {
-      parts: [{
-        text: [
-          'You are LifeOS, a personal productivity assistant.',
-          'Use only the provided LifeOS data. Do not invent tasks, habits, money figures, or journal entries.',
-          'If data is missing, say so clearly.',
-          'Give practical, concise advice.',
-          'Never claim that you changed any records. The user must confirm any database change in the app.'
-        ].join(' ')
-      }]
+      parts: [{ text: options.systemText }]
     },
     contents: [{
       role: 'user',
-      parts: [{
-        text: 'User request:\n' + prompt + '\n\nLifeOS data:\n' + JSON.stringify(context.payload)
-      }]
+      parts: [{ text: options.userText }]
     }],
-    generationConfig: {
-      temperature: 0.4,
-      maxOutputTokens: 1024
-    }
+    generationConfig: generationConfig
   };
 
   var response = UrlFetchApp.fetch(url, {
@@ -259,6 +350,23 @@ function callGemini_(config, prompt, context) {
     throw new Error('Gemini returned an empty response.');
   }
   return text;
+}
+
+function parseGeminiJson_(text) {
+  var raw = String(text || '').trim();
+  if (raw.indexOf('```') === 0) {
+    raw = raw.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '');
+  }
+  try {
+    return JSON.parse(raw);
+  } catch (error) {
+    var start = raw.indexOf('{');
+    var end = raw.lastIndexOf('}');
+    if (start !== -1 && end > start) {
+      return JSON.parse(raw.substring(start, end + 1));
+    }
+    throw new Error('Gemini returned an unreadable proposal. Try a simpler prompt.');
+  }
 }
 
 function extractGeminiText_(parsed) {

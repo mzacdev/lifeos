@@ -303,6 +303,50 @@
       </div>
     </div>
 
+    <div id="assistantBot" class="assistant-bot hidden">
+      <section id="assistantDock" class="assistant-dock hidden" data-ai-root role="dialog" aria-modal="false" aria-labelledby="assistantDockTitle">
+        <div class="assistant-dock-head">
+          <div>
+            <strong id="assistantDockTitle">LifeOS assistant</strong>
+            <p class="muted" data-ai="status">Ask or propose a change.</p>
+          </div>
+          <button class="icon-button assistant-dock-close" id="assistantDockClose" type="button" aria-label="Close assistant">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+          </button>
+        </div>
+        <div class="assistant-dock-body">
+          <p class="muted ai-reuse-note hidden" data-ai="meta"></p>
+          <div class="journal-content empty" data-ai="answer">Ask a question or describe a change to get started.</div>
+          <div class="ai-proposal hidden" data-ai="proposal">
+            <p class="ai-proposal-warning hidden" data-ai="warning">This proposal deletes or archives records. Confirm only if those changes are correct.</p>
+            <ul class="ai-proposal-list" data-ai="proposalList"></ul>
+          </div>
+        </div>
+        <div class="modal-actions assistant-dock-confirm hidden" data-ai="proposalActions">
+          <button class="ghost-button" data-ai="cancel" type="button">Cancel</button>
+          <button class="primary-button" data-ai="confirm" type="button">Confirm changes</button>
+        </div>
+        <div class="prompt-row assistant-dock-prompts" data-ai="prompts">
+          <button class="small-button" type="button" data-prompt="Help me prioritize today's tasks.">Prioritize today</button>
+          <button class="small-button" type="button" data-prompt="Add a high priority task due tomorrow.">Add task</button>
+          <button class="small-button" type="button" data-prompt="Check in my habit for today.">Check in habit</button>
+          <button class="small-button" type="button" data-prompt="Log RM12 lunch today.">Log lunch</button>
+        </div>
+        <form class="form-grid assistant-dock-form" data-ai="form">
+          <label>
+            Ask LifeOS
+            <textarea data-ai="prompt" rows="3" maxlength="2000" placeholder="Ask about your data, or say what to add, update, or delete." required enterkeyhint="send"></textarea>
+          </label>
+          <div class="modal-actions">
+            <button class="primary-button" data-ai="submit" type="submit">Ask assistant</button>
+          </div>
+        </form>
+      </section>
+      <button class="assistant-bot-button" id="assistantBotButton" type="button" aria-expanded="false" aria-controls="assistantDock" aria-label="Open LifeOS assistant">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 13.8 8.2 19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8L12 3Z"/><path d="M19 15.5 19.7 17.3 21.5 18l-1.8.7L19 20.5l-.7-1.8L16.5 18l1.8-.7L19 15.5Z"/></svg>
+      </button>
+    </div>
+
     <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
     <div id="loading" class="loading-overlay hidden" role="status" aria-live="polite" aria-label="Loading">
       <div class="spinner" aria-hidden="true"></div>

@@ -1,6 +1,6 @@
 var APP = {
   NAME: 'LifeOS',
-  VERSION: '1.0.0',
+  VERSION: '2.1.0',
   TIMEZONE: 'Asia/Kuala_Lumpur',
   CURRENCY: 'MYR',
   CURRENCY_SYMBOL: 'RM',
@@ -9,7 +9,7 @@ var APP = {
   REPORTS_FOLDER_NAME: 'LifeOS_Reports',
   BACKUP_FILE_PREFIX: 'LifeOS_Database_Backup_',
   BACKUP_RETENTION: 10,
-  SCHEMA_VERSION: '2',
+  SCHEMA_VERSION: '3',
   PROP_SPREADSHEET_ID: 'LIFEOS_SPREADSHEET_ID',
   PROP_OWNER_EMAIL: 'OWNER_EMAIL',
   PROP_GEMINI_API_KEY: 'GEMINI_API_KEY',
@@ -22,7 +22,8 @@ var SHEETS = {
   HABIT_LOGS: 'HABIT_LOGS',
   EXPENSES: 'EXPENSES',
   JOURNAL: 'JOURNAL',
-  SETTINGS: 'SETTINGS'
+  SETTINGS: 'SETTINGS',
+  AI_LOGS: 'AI_LOGS'
 };
 
 var SCHEMA = {
@@ -31,7 +32,8 @@ var SCHEMA = {
   HABIT_LOGS: ['log_id', 'habit_id', 'log_date', 'completed', 'created_at'],
   EXPENSES: ['expense_id', 'date', 'category', 'description', 'amount', 'type', 'created_at'],
   JOURNAL: ['journal_id', 'date', 'mood', 'title', 'content', 'created_at', 'updated_at'],
-  SETTINGS: ['key', 'value']
+  SETTINGS: ['key', 'value'],
+  AI_LOGS: ['log_id', 'created_at', 'source', 'event', 'prompt', 'prompt_key', 'fingerprint', 'kind', 'answer', 'actions_json', 'proposal_id', 'gemini_called', 'reused_from', 'outcome', 'model', 'used_data']
 };
 
 var SETTINGS_KEYS = {
