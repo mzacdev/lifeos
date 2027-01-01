@@ -1,6 +1,6 @@
 var PROMPT_PROPOSAL_TTL_ = 600;
 var PROMPT_MAX_ACTIONS_ = 5;
-var PROMPT_MODULES_ = ['tasks', 'habits', 'expenses', 'journal'];
+var PROMPT_MODULES_ = ['tasks', 'habits', 'expenses', 'journal', 'calendar'];
 var PROMPT_ACTIONS_ = ['create', 'update', 'delete', 'complete', 'archive'];
 
 function interpretLifeOsPrompt(payload) {
@@ -328,6 +328,9 @@ function buildPromptCatalog_(prompt) {
   if (route.journal) {
     payload.journal = catalogJournal_(route.includeJournalContent);
   }
+  if (route.calendar) {
+    payload.calendar = catalogCalendar_();
+  }
 
   return {
     usedData: route.usedData,
@@ -341,9 +344,10 @@ function routePromptModules_(prompt) {
   var habits = matchesAny_(text, ['habit', 'streak', 'check in', 'checked', 'check-in', 'gym', 'workout', 'exercise']);
   var expenses = matchesAny_(text, ['expense', 'spend', 'spent', 'money', 'financ', 'income', 'budget', 'balance', 'rm', 'paid', 'lunch', 'salary', 'bill']);
   var journal = matchesAny_(text, ['journal', 'mood', 'reflect', 'diary', 'feel']);
+  var calendar = matchesAny_(text, ['event', 'meeting', 'calendar', 'appointment', 'schedule']);
   var usedData = [];
 
-  if (!tasks && !habits && !expenses && !journal) {
+  if (!tasks && !habits && !expenses && !journal && !calendar) {
     tasks = true;
     habits = true;
     expenses = true;
@@ -354,12 +358,14 @@ function routePromptModules_(prompt) {
   if (habits) usedData.push('habits');
   if (expenses) usedData.push('expenses');
   if (journal) usedData.push('journal');
+  if (calendar) usedData.push('calendar');
 
   return {
     tasks: tasks,
     habits: habits,
     expenses: expenses,
     journal: journal,
+    calendar: calendar,
     includeJournalContent: journal,
     usedData: usedData
   };
@@ -451,13 +457,40 @@ function catalogJournal_(includeContent) {
     });
 }
 
+function catalogCalendar_() {
+  try {
+    requireService_(probeCalendar_, 'Calendar');
+    var start = today_();
+    var end = shiftDate_(start, 14);
+    return {
+      available: true,
+      events: listCalendarEvents_(start, end).slice(0, 20).map(function (event) {
+        return {
+          event_id: event.event_id,
+          title: truncateCatalogText_(event.title, 80),
+          date: event.date,
+          start_time: event.start_time,
+          end_time: event.end_time,
+          all_day: event.all_day
+        };
+      })
+    };
+  } catch (error) {
+    return {
+      available: false,
+      events: [],
+      message: integrationErrorMessage_(error, 'Calendar')
+    };
+  }
+}
+
 function truncateCatalogText_(value, maxLength) {
   return sanitizeText_(value, maxLength);
 }
 
 function buildValidatedProposal_(actions, answer) {
   if (!actions || !actions.length) {
-    return { clarify: 'I could not find a record change in that prompt. Try naming the task, habit, expense, or journal entry.' };
+    return { clarify: 'I could not find a record change in that prompt. Try naming the task, habit, expense, journal entry, or calendar event.' };
   }
   if (actions.length > PROMPT_MAX_ACTIONS_) {
     return { clarify: 'Please keep one prompt to 5 changes or fewer.' };
@@ -493,7 +526,7 @@ function normalizePromptAction_(raw) {
   var moduleName = sanitizeText_(raw.module, 20).toLowerCase();
   var actionName = sanitizeText_(raw.action, 20).toLowerCase();
   if (PROMPT_MODULES_.indexOf(moduleName) === -1) {
-    return { clarify: 'I can only change tasks, habits, expenses, or journal entries.' };
+    return { clarify: 'I can only change tasks, habits, expenses, journal entries, or calendar events.' };
   }
   if (PROMPT_ACTIONS_.indexOf(actionName) === -1) {
     return { clarify: 'I can create, update, complete, archive, or delete those records.' };
@@ -508,7 +541,49 @@ function normalizePromptAction_(raw) {
   if (moduleName === 'expenses') {
     return normalizeExpenseAction_(actionName, raw);
   }
+  if (moduleName === 'calendar') {
+    return normalizeCalendarAction_(actionName, raw);
+  }
   return normalizeJournalAction_(actionName, raw);
+}
+
+function normalizeCalendarAction_(actionName, raw) {
+  if (actionName !== 'create') {
+    return { clarify: 'I can create calendar events from chat. Edit or delete events from the Calendar page.' };
+  }
+
+  var calendar = probeCalendar_();
+  if (!calendar.available) {
+    return { clarify: calendar.message || 'Calendar permission is required. Re-authorize LifeOS and try again.' };
+  }
+
+  var fields = normalizePromptFields_(raw.fields);
+  var startTime = resolvePromptTime_(fields.start_time || fields.start);
+  var endTime = resolvePromptTime_(fields.end_time || fields.end);
+  if (startTime && !endTime) {
+    endTime = addHourHm_(startTime);
+  }
+  if (!startTime && endTime) {
+    return { clarify: 'Add a start time with the end time, or leave both empty for an all-day event.' };
+  }
+
+  var created;
+  try {
+    created = validateCalendarPayload_({
+      title: fields.title || fields.name,
+      description: fields.description,
+      date: resolvePromptDate_(fields.date) || today_(),
+      start_time: startTime,
+      end_time: endTime
+    }, false);
+  } catch (error) {
+    return { clarify: error && error.message ? String(error.message) : 'Tell me the event title and date.' };
+  }
+
+  var when = created.all_day
+    ? created.date + ' · all day'
+    : created.date + ' · ' + created.start_time + '-' + created.end_time;
+  return storedAction_('calendar', 'create', created, 'Create event: ' + created.title + ' · ' + when, false);
 }
 
 function normalizeTaskAction_(actionName, raw) {
@@ -781,6 +856,48 @@ function resolveExpenseMatch_(match, fields) {
   return { clarify: 'Several transactions match. Include the amount or date so I can pick one.' };
 }
 
+function resolvePromptTime_(value) {
+  var text = sanitizeText_(value, 20).toLowerCase().replace(/\./g, '');
+  if (!text) {
+    return '';
+  }
+  if (/^([01]\d|2[0-3]):[0-5]\d:[0-5]\d$/.test(text)) {
+    return text.substring(0, 5);
+  }
+  if (/^([01]\d|2[0-3]):[0-5]\d$/.test(text)) {
+    return text;
+  }
+  var twelve = text.match(/^(\d{1,2})(?::([0-5]\d))?\s*(am|pm)$/);
+  if (!twelve) {
+    return '';
+  }
+  var hour = Number(twelve[1]);
+  var minute = twelve[2] || '00';
+  if (hour < 1 || hour > 12) {
+    return '';
+  }
+  if (twelve[3] === 'am') {
+    hour = hour === 12 ? 0 : hour;
+  } else if (hour !== 12) {
+    hour += 12;
+  }
+  return ('0' + hour).slice(-2) + ':' + minute;
+}
+
+function addHourHm_(hhmm) {
+  var parts = String(hhmm || '').split(':');
+  var minutes = Number(parts[0]) * 60 + Number(parts[1] || 0) + 60;
+  if (isNaN(minutes)) {
+    return '';
+  }
+  if (minutes >= 24 * 60) {
+    minutes = 23 * 60 + 59;
+  }
+  var hour = Math.floor(minutes / 60);
+  var minute = minutes % 60;
+  return ('0' + hour).slice(-2) + ':' + ('0' + minute).slice(-2);
+}
+
 function resolvePromptDate_(value) {
   var text = sanitizeText_(value, 40).toLowerCase();
   if (!text) {
@@ -982,6 +1099,11 @@ function revalidateStoredAction_(action) {
     return storedReady_('journal', 'delete', { journal_id: action.payload.journal_id }, action.label);
   }
 
+  if (action.module === 'calendar' && action.action === 'create') {
+    requireService_(probeCalendar_, 'Calendar');
+    return storedReady_('calendar', 'create', validateCalendarPayload_(action.payload, false), action.label);
+  }
+
   throw new Error('That proposal is no longer valid. Ask again, then confirm.');
 }
 
@@ -1009,6 +1131,7 @@ function executeStoredAction_(action) {
   else if (action.module === 'journal' && action.action === 'create') result = createJournalEntry(action.payload);
   else if (action.module === 'journal' && action.action === 'update') result = updateJournalEntry(action.payload);
   else if (action.module === 'journal' && action.action === 'delete') result = deleteJournalEntry(action.payload.journal_id);
+  else if (action.module === 'calendar' && action.action === 'create') result = createCalendarEvent(action.payload);
   else throw new Error('Unsupported proposal action.');
 
   if (!result || !result.success) {

@@ -128,41 +128,92 @@ function syncTaskDeadline(taskId) {
         throw new Error('Set a deadline before adding this task to Calendar.');
       }
 
-      var title = 'Task: ' + sanitizeText_(task.title, 120);
-      var description = [
-        sanitizeText_(task.description, 2000),
-        'LifeOS task ' + id,
-        'Priority: ' + (task.priority || 'Medium'),
-        'Status: ' + (task.status || 'Pending')
-      ].filter(function (line) {
-        return Boolean(line);
-      }).join('\n');
-
-      var existing = findCalendarEvent_(task.calendar_event_id);
-      var calendarEvent = writeCalendarEvent_(existing, {
-        title: title,
-        description: description,
-        date: dueDate,
-        start_time: '',
-        end_time: '',
-        all_day: true
-      });
-
-      var updated = updateRecordById_(SHEETS.TASKS, 'task_id', id, {
-        calendar_event_id: calendarEvent.getId(),
-        updated_at: nowIso_()
-      });
-
+      var synced = syncTaskDeadlineRecord_(task);
+      var calendarEvent = findCalendarEvent_(synced.calendar_event_id);
       return {
-        task: decorateTask_(updated),
-        event: decorateCalendarEvent_(calendarEvent)
+        task: decorateTask_(synced),
+        event: calendarEvent ? decorateCalendarEvent_(calendarEvent) : null
       };
     });
 
-    return ok_(result.task.calendar_event_id ? 'Task deadline synced to Calendar.' : 'Task added to Calendar.', result);
+    return ok_('Task deadline synced to Calendar.', result);
   } catch (error) {
     return handleError_(mapIntegrationError_(error, 'Calendar'));
   }
+}
+
+function trySyncTaskDeadline_(task, options) {
+  options = options || {};
+  try {
+    var dueDate = normalizeIsoDate_(task && task.due_date);
+    var linked = sanitizeText_(task && task.calendar_event_id, 200);
+    if (!dueDate) {
+      return linked ? unsyncTaskDeadlineRecord_(task) : task;
+    }
+    if (options.onlyIfLinked && !linked) {
+      return task;
+    }
+    return syncTaskDeadlineRecord_(task);
+  } catch (error) {
+    return task;
+  }
+}
+
+function syncTaskDeadlineRecord_(task) {
+  var id = sanitizeText_(task && task.task_id, 80);
+  if (!id) {
+    throw new Error('Task ID is required.');
+  }
+
+  var dueDate = normalizeIsoDate_(task.due_date);
+  if (!dueDate) {
+    throw new Error('Set a deadline before adding this task to Calendar.');
+  }
+
+  requireService_(probeCalendar_, 'Calendar');
+  var existing = findCalendarEvent_(task.calendar_event_id);
+  var calendarEvent = writeCalendarEvent_(existing, buildTaskCalendarPayload_(task, dueDate));
+  return updateRecordById_(SHEETS.TASKS, 'task_id', id, {
+    calendar_event_id: calendarEvent.getId(),
+    updated_at: nowIso_()
+  });
+}
+
+function unsyncTaskDeadlineRecord_(task) {
+  var id = sanitizeText_(task && task.task_id, 80);
+  var eventId = sanitizeText_(task && task.calendar_event_id, 200);
+  if (!id) {
+    return task;
+  }
+  if (eventId) {
+    tryDeleteLinkedCalendarEvent_(eventId);
+  }
+  if (!eventId && !task.calendar_event_id) {
+    return task;
+  }
+  return updateRecordById_(SHEETS.TASKS, 'task_id', id, {
+    calendar_event_id: '',
+    updated_at: nowIso_()
+  });
+}
+
+function buildTaskCalendarPayload_(task, dueDate) {
+  var id = sanitizeText_(task.task_id, 80);
+  return {
+    title: 'Task: ' + sanitizeText_(task.title, 120),
+    description: [
+      sanitizeText_(task.description, 2000),
+      'LifeOS task ' + id,
+      'Priority: ' + (task.priority || 'Medium'),
+      'Status: ' + (task.status || 'Pending')
+    ].filter(function (line) {
+      return Boolean(line);
+    }).join('\n'),
+    date: dueDate,
+    start_time: '',
+    end_time: '',
+    all_day: true
+  };
 }
 
 function listCalendarEvents_(startDate, endDate) {

@@ -1954,9 +1954,6 @@
     if (/\bsend (the )?weekly report\b/.test(text)) {
       return { id: 'send-weekly', reply: 'The weekly Gmail report uses the usual Settings button flow. Confirm to send.' };
     }
-    if (/\b(add|create|new|schedule|book)\b/.test(text) && /\b(event|meeting|calendar)\b/.test(text)) {
-      return { id: 'new-event', reply: 'Calendar create uses the usual event form. Save the event there.' };
-    }
     if (/\b(edit|update|delete|remove)\b/.test(text) && /\b(event|meeting|calendar)\b/.test(text)) {
       return { id: 'calendar', reply: 'Calendar edit and delete use the usual event buttons. Open Calendar, then Edit or Delete.' };
     }
@@ -1986,7 +1983,6 @@
   }
 
   function localGoogleReply_(actionId) {
-    if (actionId === 'new-event') return 'Calendar create uses the usual event form. Save the event there.';
     if (actionId === 'calendar') return 'Opening Calendar. Create, edit, and delete events from that page.';
     if (actionId === 'backup') return 'Backup uses the usual Drive button flow. Confirm to copy the database.';
     if (actionId === 'export-report') return 'Report export uses the usual Drive form flow. Confirm to write the file.';
@@ -1996,13 +1992,26 @@
     return 'This Google action uses the usual LifeOS form flow.';
   }
 
-  function runLocalGoogleAction(actionId) {
-    if (actionId === 'new-event') {
-      if (isMobileNav()) closeAssistantDock();
-      showView('calendar');
-      openEventModal();
-      return;
+  function startAssistantEventPrompt() {
+    if (state.aiProposalId) {
+      google.script.run.cancelPromptProposal({ proposalId: state.aiProposalId, prompt: 'New event' });
+      appendAiMessage({ role: 'system', text: 'Previous proposal discarded.' });
     }
+    hideAiProposal();
+    setAiMeta('');
+    appendAiMessage({
+      role: 'assistant',
+      text: 'Describe the event in this chat, including the title and date. Example: Add dentist tomorrow at 3pm. I will propose the Calendar event, then create it after you confirm.'
+    }, true);
+    const prompt = aiNode('prompt');
+    if (prompt) {
+      prompt.value = prompt.value || 'Add a calendar event ';
+      resizeAiPrompt(prompt);
+      prompt.focus();
+    }
+  }
+
+  function runLocalGoogleAction(actionId) {
     if (actionId === 'calendar') {
       if (isMobileNav()) closeAssistantDock();
       showView('calendar');
@@ -2065,6 +2074,10 @@
         const googleButton = event.target.closest('button[data-google]');
         if (googleButton) {
           state.aiRoot = root;
+          if (googleButton.dataset.google === 'new-event') {
+            startAssistantEventPrompt();
+            return;
+          }
           startLocalGoogleAction(googleButton.dataset.google, googleButton.textContent);
           return;
         }
@@ -2463,6 +2476,7 @@
           showToast(result.message || 'Changes saved.', result.data && result.data.partial ? 'error' : 'success');
           revealAiResult();
           if (state.view === 'dashboard') loadDashboard(true);
+          if (state.view === 'calendar') loadCalendar(true);
           if (state.view === 'ai') loadAiLogs();
         })
         .withFailureHandler((error) => {

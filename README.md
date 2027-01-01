@@ -37,9 +37,11 @@ The primary objective is to create a lightweight, responsive, modular, and intel
 
 LifeOS v2.1.0 records assistant conversations and actions in `AI_LOGS`, then reuses a previous result when the same prompt is asked against the same LifeOS data. v2.0.0 added confirm-then-write prompt CRUD. v1.0.0 remains the earlier deployed baseline: form CRUD, read-only Gemini advice, and optional Calendar, Drive, and Gmail.
 
-Phases 1–5 are complete in source. Phase 6 adds prompt-based create, update, and delete for Tasks, Habits, Expenses, and Journal. Gemini proposes changes from one compact catalog call. LifeOS validates the proposal and writes Sheets only after the owner confirms. Phase 7 stores those conversations and confirmed actions so a repeated prompt can skip Gemini.
+Phases 1–7 are complete in source. Phase 6 adds prompt-based create, update, and delete for Tasks, Habits, Expenses, and Journal. Gemini proposes changes from one compact catalog call. LifeOS validates the proposal and writes Sheets only after the owner confirms. Phase 7 stores those conversations and confirmed actions so a repeated prompt can skip Gemini.
 
-The signed-in owner web app loads real Sheets data, all eight modules, and live Gemini replies. Residual quality and access-control notes remain in [Section 12](#12-development-roadmap). After `clasp push`, a versioned production deploy is still required before the pinned web app URL serves v2.1.
+Current source also syncs a task deadline to Calendar when the task is created or edited. Saving the task is enough for that local Calendar write. The assistant can propose a Calendar event create from chat, and LifeOS writes that event only after the owner confirms. Calendar remains optional: if it is unavailable, the task still saves in Sheets.
+
+The signed-in owner web app loads real Sheets data, all eight modules, and live Gemini replies. Residual quality and access-control notes remain in [Section 12](#12-development-roadmap). After `clasp push`, a versioned production deploy is still required before the pinned web app URL serves the latest source.
 
 Journal attachments stay deferred. Schema version is `3` because `AI_LOGS` is a new worksheet. Existing TASKS, HABITS, HABIT_LOGS, EXPENSES, JOURNAL, and SETTINGS columns stay unchanged.
 
@@ -152,6 +154,7 @@ lifeos/
 │   ├── Journal.gs
 │   ├── GeminiService.gs
 │   ├── PromptActions.gs
+│   ├── AiLog.gs
 │   ├── Integrations.gs
 │   ├── CalendarService.gs
 │   ├── DriveService.gs
@@ -204,7 +207,7 @@ The system creates the following worksheets.
 | status | Pending / In Progress / Completed |
 | created_at | Creation timestamp |
 | updated_at | Last update timestamp |
-| calendar_event_id | Linked Google Calendar event, set only after an explicit sync |
+| calendar_event_id | Linked Google Calendar event, set when a task deadline is synced |
 
 ## 5.2 HABITS
 
@@ -268,19 +271,19 @@ Current keys include `schema_version`, `timezone`, `currency`, `initialized_at`,
 | log_id | Unique identifier |
 | created_at | Record timestamp |
 | source | `assistant` or `dashboard_insight` |
-| event | `prompt`, `insight`, `apply`, or `cancel` |
+| event | `prompt`, `insight`, `apply`, `cancel`, or `local` |
 | prompt | Original user prompt |
 | prompt_key | Normalized prompt used for repeat matching |
 | fingerprint | Hash of the LifeOS data used for that prompt |
-| kind | `advise`, `clarify`, `write`, `insight`, `apply`, `cancel`, or `error` |
+| kind | `advise`, `clarify`, `write`, `insight`, `apply`, `cancel`, `local`, or `error` |
 | answer | Assistant reply or apply result |
 | actions_json | Validated write actions, including record IDs, used only to rebuild a proposal |
 | proposal_id | Linked write proposal |
 | gemini_called | Whether that event called Gemini |
 | reused_from | Earlier log id when the result was reused |
-| outcome | `pending`, `applied`, `cancelled`, `partial`, `failed`, `advise`, `clarify`, `advised`, or `reused` |
+| outcome | `pending`, `applied`, `cancelled`, `partial`, `failed`, `advise`, `clarify`, `advised`, `reused`, or `local` |
 | model | Gemini model used or reused |
-| used_data | Routed LifeOS modules for that prompt |
+| used_data | Routed LifeOS modules for that prompt, which can include `calendar` |
 
 LifeOS keeps the newest 400 log rows. Logging does not invalidate the Sheets read cache.
 
@@ -339,7 +342,7 @@ Features:
 - Delete tasks with confirmation.
 - Mark tasks as completed.
 - Change task priority.
-- Set deadlines.
+- Set deadlines. Creating or editing a task with a deadline adds or updates that deadline on Calendar when Calendar is available.
 - Filter by status.
 - Filter by priority.
 - Search tasks.
@@ -443,6 +446,8 @@ Features:
 - Financial spending summaries.
 - Journal reflection assistance.
 - Weekly productivity reports.
+- Confirm-then-write changes for Tasks, Habits, Expenses, and Journal.
+- Confirm-then-write Calendar event creates.
 
 AI must use relevant information from the user's actual LifeOS database.
 
@@ -464,15 +469,17 @@ Example prompts:
 
 "Log RM12 lunch today."
 
-Question-style prompts still return advice. Create, update, delete, and habit check-in prompts for Tasks, Habits, Expenses, and Journal return a proposal. LifeOS writes Sheets only after **Confirm**. Cancel discards the proposal. A prompt may propose up to 5 changes. Habit delete archives the habit and leaves existing logs in `HABIT_LOGS`. Completing a task is an update to `Completed`. A habit check-in writes `HABIT_LOGS` for the named date, defaulting to today.
+"Add dentist tomorrow at 3pm."
+
+Question-style prompts still return advice. Create, update, delete, and habit check-in prompts for Tasks, Habits, Expenses, and Journal return a proposal. A prompt that adds a Calendar event also returns a proposal. LifeOS writes Sheets or Calendar only after **Confirm**. Cancel discards the proposal. A prompt may propose up to 5 changes. Habit delete archives the habit and leaves existing logs in `HABIT_LOGS`. Completing a task is an update to `Completed`. A habit check-in writes `HABIT_LOGS` for the named date, defaulting to today. Adding an event from the assistant uses the chat message itself. Confirm creates the event on the default calendar. The assistant does not open the Calendar event form.
 
 Each new assistant prompt makes one Gemini call. Confirm, Cancel, matching, validation, and apply stay in Apps Script and do not call Gemini again. Advice replies are rendered as markdown after HTML is escaped. Proposal labels are escaped text.
 
-Calendar, Drive, and Gmail actions started from the assistant are logged in `AI_LOGS` as local actions with no Gemini call. LifeOS writes every assistant prompt, dashboard insight, confirm, and cancel to `AI_LOGS`. If the same prompt is asked again and the routed LifeOS data fingerprint is unchanged, LifeOS reuses the stored advice or rebuilds the stored proposal after revalidating the records. A reused reply does not call Gemini. After records change, or after a write is applied, the next identical prompt calls Gemini again. Recent confirmed actions are also sent with a new Gemini catalog so later proposals can follow the same mapping style. The AI Assistant page shows the log and the Gemini-call / reuse counts.
+Open Calendar, Calendar edit or delete, Drive, and Gmail actions started from the assistant are logged in `AI_LOGS` as local actions with no Gemini call. The **New event** chip asks you to describe the event in chat, then the typed request goes through Gemini. LifeOS writes every assistant prompt, dashboard insight, confirm, cancel, and local Google action to `AI_LOGS`. If the same prompt is asked again and the routed LifeOS data fingerprint is unchanged, LifeOS reuses the stored advice or rebuilds the stored proposal after revalidating the records. A calendar-routed fingerprint includes events from today through the next 14 days. A reused reply does not call Gemini. After records or Calendar events change, or after a write is applied, the next identical prompt calls Gemini again. Recent confirmed actions are also sent with a new Gemini catalog so later proposals can follow the same mapping style. The AI Assistant page shows the log and the Gemini-call / reuse counts.
 
 The same assistant is available from the dashboard as a floating bot at the bottom of the page. It uses the same prompt, confirmation, apply, logging, and reuse flow as the AI Assistant page. Both surfaces keep a conversation thread. After Send, the submitted message rises from the input into the thread, then the assistant reply appears below it. On a narrow screen, the dashboard bot opens as a full-screen chat sheet. The AI Assistant page uses a chat layout: the conversation fills the screen, suggested prompts scroll sideways, and the composer stays at the bottom. Enter sends a message. Shift+Enter adds a new line.
 
-The dashboard also requests a concise daily insight from `askGemini`. That insight is cached in the browser for the current date and can be refreshed on demand. A non-refresh insight can reuse a matching `AI_LOGS` entry. **Refresh insight** always calls Gemini. A confirmed prompt write refreshes Sheets-backed screens and does not auto-refresh the daily insight.
+The dashboard also requests a concise daily insight from `askGemini`. That insight is cached in the browser for the current date and can be refreshed on demand. A non-refresh insight can reuse a matching `AI_LOGS` entry. **Refresh insight** always calls Gemini. A confirmed prompt write refreshes the affected screens and does not auto-refresh the daily insight.
 
 ## Module 7: Calendar, Drive, and Gmail
 
@@ -483,8 +490,10 @@ Calendar uses the owner's default calendar.
 - Show today's events on the dashboard.
 - Show today and upcoming events on the Calendar page.
 - Create, update, and delete events from the Calendar form and list, the same way Tasks, Habits, Expenses, and Journal use New / Edit / Delete.
-- Add or update a task deadline on Calendar only when the user clicks **Add to Calendar** or **Update Calendar**.
+- Creating or editing a task with a deadline adds or updates an all-day Calendar event when Calendar is available. Clearing the deadline removes the linked event. Completing a task or changing its priority updates the linked event when one already exists.
+- **Add to Calendar** and **Update Calendar** remain available as a manual retry when a task has a deadline.
 - Deleting a task also removes its linked Calendar event when Calendar is available. Deleting a Calendar event clears the matching `calendar_event_id` on the task.
+- Calendar remains optional. If Calendar is unavailable, the task still saves in Sheets.
 
 Drive keeps the live `LifeOS_Database` spreadsheet unchanged.
 
@@ -500,7 +509,7 @@ Gmail sends only to the owner address stored as `OWNER_EMAIL`.
 - Optional daily reminders at 08:00 and a Monday 08:00 weekly report can be enabled in Settings.
 - Schedules stay off until they are turned on.
 
-The assistant can start these Google actions from chips or a matching typed request such as **New event**, **Backup now**, or **Send summary**. Those paths open the usual Calendar, Drive, or Gmail form flow and do not call Gemini. Prompt writes stay limited to Tasks, Habits, Expenses, and Journal.
+The assistant can add a Calendar event from a typed request such as **Add dentist tomorrow at 3pm**, or from the **New event** chip, which asks you to describe the event in chat. Confirm creates the event on Calendar. Edit and delete still use the Calendar page. **Backup now**, **Send summary**, and the other Drive or Gmail chips still open the usual confirm flow and do not call Gemini.
 
 ## Gemini Integration Rules
 
@@ -511,8 +520,8 @@ The assistant can start these Google actions from chips or a matching typed requ
 - Validate user input.
 - Only send relevant data to Gemini.
 - Do not send unnecessary personal information.
-- Gemini may propose Task, Habit, Expense, and Journal writes. Do not allow AI responses to modify database records without explicit user confirmation.
-- Keep Calendar, Drive, and Gmail on the usual form and button CRUD flow. Do not send those Google actions through Gemini.
+- Gemini may propose Task, Habit, Expense, Journal, and Calendar event creates. Do not allow AI responses to modify records or Calendar without explicit user confirmation.
+- Do not send Drive or Gmail form actions through Gemini. Calendar event create from the assistant uses the same confirm-then-write flow as other prompt changes. A confirmed task write with a deadline may still sync that deadline to Calendar locally after save.
 - Use one Gemini call per new assistant prompt. Apply, confirm, cancel, ID matching, validation, logging, and repeated-prompt reuse stay local.
 - Send only the routed compact catalog. Reuse the Sheets read cache. Do not auto-retry Gemini after a quota or empty-response error.
 - Reuse a stored assistant result only when the normalized prompt and LifeOS data fingerprint both match.
@@ -618,11 +627,10 @@ Calendar, Drive backup, and Gmail notifications are implemented. Journal attachm
 
 - Display today's events.
 - Display upcoming events.
-- Create calendar events.
+- Create calendar events from the Calendar page, or from the assistant after Confirm.
 - Update existing events.
-- Sync task deadlines when explicitly requested.
-
-Event delete is not implemented in LifeOS. Use Google Calendar to remove an event.
+- Delete events from the Calendar page. Deleting a linked event clears `calendar_event_id` on the matching task.
+- Sync task deadlines when a task with a deadline is created or edited, remove the linked event when the deadline is cleared, and keep a manual **Add to Calendar** / **Update Calendar** retry.
 
 ## Google Drive
 
@@ -846,7 +854,7 @@ CRUD, integrity, validation, layouts, and security were reviewed. The signed-in 
 - [x] Keep one Gemini call per prompt and apply confirmed changes locally.
 - [x] Bump the app version to 2.0.0 without changing the Sheets schema.
 
-Prompt CRUD is in source. After clasp push, redeploy the versioned web app so the live URL serves v2. Residual v1 quality notes below remain later patch items.
+Prompt CRUD is in source. Current source also proposes Calendar event creates from the assistant after Confirm. After clasp push, redeploy the versioned web app so the live URL serves the latest source. Residual v1 quality notes below remain later patch items.
 
 ## Phase 7 – Assistant logs
 
@@ -856,7 +864,13 @@ Prompt CRUD is in source. After clasp push, redeploy the versioned web app so th
 - [x] Show reuse status and recent logs on the AI Assistant page.
 - [x] Bump the app version to 2.1.0 and the schema version to 3 for the new worksheet.
 
-Assistant logging is in source. After clasp push, redeploy the versioned web app so the live URL serves v2.1. The first load creates `AI_LOGS` and leaves existing records intact.
+Assistant logging is in source. After clasp push, redeploy the versioned web app so the live URL serves the latest source. The first load creates `AI_LOGS` and leaves existing records intact.
+
+Current source after v2.1.0 also:
+
+- Syncs a task deadline to Calendar when a task with a due date is created or edited.
+- Removes the linked event when the deadline is cleared, and updates a linked event when the task is completed or its priority changes.
+- Lets the assistant propose a Calendar event create from chat, then writes that event only after Confirm. Task deadline sync still happens locally after a task save.
 
 ## Known issues
 
@@ -988,7 +1002,7 @@ LifeOS v2.1.0 additionally requires assistant logging and repeated-prompt reuse:
 - A repeated prompt with unchanged LifeOS data reuses the stored result and skips Gemini.
 - Schema version is `3` so existing databases gain the `AI_LOGS` worksheet without rewriting other records.
 
-v2.1.0 is implemented in source. The live pinned web app serves v2.1 only after a versioned clasp deploy.
+v2.1.0 is implemented in source. Current source also auto-syncs task deadlines to Calendar after a task save, and can propose Calendar event creates from the assistant after Confirm. The live pinned web app serves the latest source only after a versioned clasp deploy.
 
 ---
 

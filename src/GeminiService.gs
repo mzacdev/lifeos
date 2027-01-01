@@ -275,10 +275,12 @@ function callGeminiJson_(config, prompt, catalog) {
       'intent must be advise, clarify, or write.',
       'Use advise for questions and put a concise markdown answer in answer.',
       'Use clarify when a write is vague, unmatched, or ambiguous, and explain what is missing in answer.',
-      'Use write only for proposed Task, Habit, Expense, or Journal changes.',
+      'Use write only for proposed Task, Habit, Expense, Journal, or Calendar event changes.',
       'A write may contain 1 to 5 actions. Each action needs module, action, and fields or match.',
-      'Modules: tasks, habits, expenses, journal.',
-      'Actions: create, update, delete, complete, archive.',
+      'Modules: tasks, habits, expenses, journal, calendar.',
+      'Actions: create, update, delete, complete, archive. Calendar supports create only.',
+      'For a calendar create, use module calendar, action create, and fields title, date, description, start_time, and end_time. Omit times for an all-day event. Times must be HH:mm.',
+      'If a calendar create is missing the title or date, use clarify and ask for the missing details.',
       'For a habit check-in, use module habits and action complete. Match the habit and set fields.log_date. Use fields.completed false only to undo a check-in.',
       'Use only IDs from the catalog. Never invent IDs, amounts, or records.',
       'Dates must be YYYY-MM-DD. Resolve today, tomorrow, yesterday, and weekdays using the provided today value.',
@@ -288,7 +290,7 @@ function callGeminiJson_(config, prompt, catalog) {
     ].join(' '),
     userText: 'User request:\n' + prompt + '\n\nLifeOS catalog:\n' + JSON.stringify(catalog),
     temperature: 0.2,
-    maxOutputTokens: 512,
+    maxOutputTokens: 768,
     jsonMode: true
   });
   return parseGeminiJson_(text);

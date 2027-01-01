@@ -34,9 +34,12 @@ function createTask(payload) {
         calendar_event_id: ''
       };
       appendRecord_(SHEETS.TASKS, record);
-      return decorateTask_(record);
+      return decorateTask_(trySyncTaskDeadline_(record));
     });
-    return ok_('Task created successfully.', task);
+    var createdMessage = task.due_date && task.calendar_event_id
+      ? 'Task created and added to Calendar.'
+      : 'Task created successfully.';
+    return ok_(createdMessage, task);
   } catch (error) {
     return handleError_(error);
   }
@@ -60,9 +63,12 @@ function updateTask(payload) {
         status: data.status,
         updated_at: nowIso_()
       });
-      return decorateTask_(updated);
+      return decorateTask_(trySyncTaskDeadline_(updated));
     });
-    return ok_('Task updated successfully.', task);
+    var updatedMessage = task.due_date && task.calendar_event_id
+      ? 'Task updated and Calendar synced.'
+      : 'Task updated successfully.';
+    return ok_(updatedMessage, task);
   } catch (error) {
     return handleError_(error);
   }
@@ -110,7 +116,7 @@ function completeTask(taskId) {
         status: 'Completed',
         updated_at: nowIso_()
       });
-      return decorateTask_(updated);
+      return decorateTask_(trySyncTaskDeadline_(updated, { onlyIfLinked: true }));
     });
     return ok_('Task marked as completed.', task);
   } catch (error) {
@@ -139,7 +145,7 @@ function updateTaskPriority(taskId, priority) {
         priority: nextPriority,
         updated_at: nowIso_()
       });
-      return decorateTask_(updated);
+      return decorateTask_(trySyncTaskDeadline_(updated, { onlyIfLinked: true }));
     });
     return ok_('Task priority updated.', task);
   } catch (error) {
