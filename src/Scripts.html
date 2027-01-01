@@ -11,8 +11,12 @@
     confirmAction: null,
     deferredInstallPrompt: null,
     insight: null,
-    insightRequested: false
+    insightRequested: false,
+    journalDay: ''
   };
+
+  const MORE_VIEWS = ['journal', 'calendar', 'ai', 'settings'];
+  const MOBILE_NAV_QUERY = '(max-width: 767px)';
 
   const titles = {
     dashboard: ['Dashboard', 'Your life, your system.'],
@@ -48,12 +52,13 @@
   });
 
   function bindUi() {
-    document.querySelectorAll('.nav-item').forEach((button) => {
+    document.querySelectorAll('.nav-item, .tab-item[data-view], .more-item[data-view]').forEach((button) => {
       button.addEventListener('click', () => showView(button.dataset.view));
     });
     document.getElementById('menuButton').addEventListener('click', toggleMobileSidebar);
     document.getElementById('sidebarBackdrop').addEventListener('click', closeMobileSidebar);
     document.getElementById('collapseSidebarButton').addEventListener('click', toggleCollapsedSidebar);
+    bindMobileNav();
     document.getElementById('refreshButton').addEventListener('click', () => loadCurrentView(true));
     bindHomeScreenUi();
     document.getElementById('applyFilters').addEventListener('click', () => loadDashboard());
@@ -80,11 +85,76 @@
     document.addEventListener('keydown', (event) => {
       if (event.key === 'Escape') {
         closeMobileSidebar();
+        closeMoreSheet();
         closeConfirm();
       }
     });
     window.addEventListener('resize', () => {
-      if (!window.matchMedia('(max-width: 760px)').matches) closeMobileSidebar();
+      if (!isMobileNav()) {
+        closeMobileSidebar();
+        closeMoreSheet();
+      }
+      if (state.view === 'dashboard') {
+        document.getElementById('pageTitle').textContent = isMobileNav() ? 'Home' : titles.dashboard[0];
+      }
+    });
+    bindKeyboardViewport();
+  }
+
+  function isMobileNav() {
+    return window.matchMedia(MOBILE_NAV_QUERY).matches;
+  }
+
+  function bindMobileNav() {
+    document.getElementById('moreTabButton').addEventListener('click', toggleMoreSheet);
+    document.getElementById('moreSheetClose').addEventListener('click', closeMoreSheet);
+    document.getElementById('moreSheetBackdrop').addEventListener('click', closeMoreSheet);
+    document.getElementById('moreHomeButton').addEventListener('click', () => {
+      closeMoreSheet();
+      addToHomeScreen();
+    });
+  }
+
+  function toggleMoreSheet() {
+    const sheet = document.getElementById('moreSheet');
+    const open = sheet.classList.contains('hidden');
+    sheet.classList.toggle('hidden', !open);
+    document.getElementById('moreSheetBackdrop').hidden = !open;
+    document.getElementById('moreTabButton').setAttribute('aria-expanded', open ? 'true' : 'false');
+    document.body.classList.toggle('sheet-open', open);
+  }
+
+  function closeMoreSheet() {
+    document.getElementById('moreSheet').classList.add('hidden');
+    document.getElementById('moreSheetBackdrop').hidden = true;
+    document.getElementById('moreTabButton').setAttribute('aria-expanded', 'false');
+    document.body.classList.remove('sheet-open');
+  }
+
+  function bindKeyboardViewport() {
+    const sync = () => {
+      if (!window.visualViewport) return;
+      const covered = window.innerHeight - window.visualViewport.height > 120;
+      document.body.classList.toggle('keyboard-open', isMobileNav() && covered);
+    };
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener('resize', sync);
+      window.visualViewport.addEventListener('scroll', sync);
+    }
+    window.addEventListener('focusin', (event) => {
+      if (!isMobileNav()) return;
+      if (event.target && /^(INPUT|TEXTAREA|SELECT)$/.test(event.target.tagName)) {
+        window.setTimeout(sync, 50);
+      }
+    });
+    window.addEventListener('focusout', () => {
+      window.setTimeout(() => {
+        if (!document.activeElement || !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName)) {
+          document.body.classList.remove('keyboard-open');
+        } else {
+          sync();
+        }
+      }, 80);
     });
   }
 
@@ -144,6 +214,14 @@
       document.getElementById(id).addEventListener('change', loadTasks);
     });
     document.getElementById('tasksList').addEventListener('click', onTaskListClick);
+    document.getElementById('taskListPulse').addEventListener('click', onTaskPulseClick);
+  }
+
+  function onTaskPulseClick(event) {
+    const button = event.target.closest('[data-status]');
+    if (!button) return;
+    document.getElementById('taskStatusFilter').value = button.dataset.status || '';
+    loadTasks();
   }
 
   function bindHabitUi() {
@@ -154,7 +232,7 @@
     document.getElementById('habitShowArchived').addEventListener('change', loadHabits);
     document.getElementById('habitsList').addEventListener('click', onHabitListClick);
     document.getElementById('habitWeek').addEventListener('click', onHabitCalendarClick);
-    document.getElementById('habitMonthCalendar').addEventListener('click', onHabitCalendarClick);
+    document.getElementById('habitMonthHeat').addEventListener('click', onHabitCalendarClick);
   }
 
   function bindExpenseUi() {
@@ -173,10 +251,44 @@
     document.getElementById('cancelJournalButton').addEventListener('click', closeJournalModal);
     document.getElementById('journalForm').addEventListener('submit', saveJournal);
     ['journalSearch', 'journalMoodFilter', 'journalMonth', 'journalMonthOnly'].forEach((id) => {
-      document.getElementById(id).addEventListener('input', loadJournal);
-      document.getElementById(id).addEventListener('change', loadJournal);
+      document.getElementById(id).addEventListener('input', () => {
+        state.journalDay = '';
+        loadJournal();
+      });
+      document.getElementById(id).addEventListener('change', () => {
+        state.journalDay = '';
+        loadJournal();
+      });
     });
     document.getElementById('journalList').addEventListener('click', onJournalListClick);
+    document.getElementById('journalMonthCalendar').addEventListener('click', onJournalCalendarClick);
+    document.getElementById('journalDayFilter').addEventListener('click', (event) => {
+      if (!event.target.closest('[data-clear-day]')) return;
+      state.journalDay = '';
+      if (state.journal) renderJournal(state.journal);
+    });
+    document.getElementById('journalMoodPicker').addEventListener('click', (event) => {
+      const chip = event.target.closest('[data-mood]');
+      if (!chip) return;
+      setJournalMood(chip.dataset.mood);
+    });
+    document.getElementById('journalMood').addEventListener('change', () => {
+      setJournalMood(document.getElementById('journalMood').value);
+    });
+  }
+
+  function setJournalMood(mood) {
+    document.getElementById('journalMood').value = mood || 'Neutral';
+    document.querySelectorAll('#journalMoodPicker .mood-chip').forEach((chip) => {
+      chip.classList.toggle('is-active', chip.dataset.mood === document.getElementById('journalMood').value);
+    });
+  }
+
+  function onJournalCalendarClick(event) {
+    const cell = event.target.closest('[data-date]');
+    if (!cell) return;
+    state.journalDay = state.journalDay === cell.dataset.date ? '' : cell.dataset.date;
+    if (state.journal) renderJournal(state.journal);
   }
 
   function bindHomeScreenUi() {
@@ -206,7 +318,7 @@
 
   function isMobileClient() {
     const mobileUa = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
-    const narrowScreen = window.matchMedia('(max-width: 760px)').matches;
+    const narrowScreen = isMobileNav();
     return mobileUa || narrowScreen;
   }
 
@@ -214,6 +326,7 @@
     const button = document.getElementById('addHomeButton');
     const shouldShow = isMobileClient() && !isStandaloneDisplay();
     button.classList.toggle('hidden', !shouldShow);
+    document.getElementById('moreHomeButton').classList.toggle('hidden', !shouldShow);
   }
 
   async function addToHomeScreen() {
@@ -290,6 +403,9 @@
   }
 
   function bootstrap() {
+    if (isMobileNav()) {
+      document.getElementById('pageTitle').textContent = 'Home';
+    }
     renderDashboardSkeletons();
     loadDashboard();
   }
@@ -319,7 +435,7 @@
       }
       if (cached.habits) {
         renderHabitProgress(cached.habits);
-        renderWeeklyProductivity(cached.habits);
+        renderHabitWeekHeat(cached.habits);
       }
       if (cached.calendar) {
         renderEventList('todayCalendarList', cached.calendar.todayEvents || [], 'No events today.');
@@ -349,16 +465,23 @@
 
   function showView(view) {
     state.view = view;
-    document.querySelectorAll('.nav-item').forEach((button) => {
+    document.querySelectorAll('.nav-item, .tab-item[data-view], .more-item[data-view]').forEach((button) => {
       button.classList.toggle('active', button.dataset.view === view);
     });
+    document.getElementById('moreTabButton').classList.toggle('active', MORE_VIEWS.indexOf(view) !== -1);
     document.querySelectorAll('.view').forEach((section) => {
       section.classList.toggle('active', section.id === 'view-' + view);
     });
-    document.getElementById('pageTitle').textContent = titles[view][0];
+    document.getElementById('pageTitle').textContent = isMobileNav() && view === 'dashboard'
+      ? 'Home'
+      : isMobileNav() && view === 'expenses'
+        ? 'Finance'
+        : titles[view][0];
     document.getElementById('pageSubtitle').textContent = titles[view][1];
     closeMobileSidebar();
+    closeMoreSheet();
     loadCurrentView();
+    window.scrollTo(0, 0);
   }
 
   function loadCurrentView(forceRefresh) {
@@ -438,7 +561,7 @@
     }
     if (data && data.habits) {
       renderHabitProgress(data.habits);
-      renderWeeklyProductivity(data.habits);
+      renderHabitWeekHeat(data.habits);
       saveSessionCache({ habits: data.habits });
     } else {
       loadDashboardHabits();
@@ -448,8 +571,7 @@
   function renderDashboardSkeletons() {
     if (state.dashboard) return;
     document.getElementById('dailyOverview').innerHTML = skeletonCards(4);
-    document.getElementById('statsGrid').innerHTML = skeletonCards(8);
-    ['todayPriorities', 'habitProgress', 'upcomingList', 'activityList', 'todayCalendarList', 'taskChart', 'financeChart', 'weeklyProductivity'].forEach((id) => {
+    ['todayPriorities', 'habitProgress', 'habitWeekHeat', 'upcomingList', 'activityList', 'todayCalendarList', 'taskPulse', 'financeChart', 'financeTrend'].forEach((id) => {
       document.getElementById(id).innerHTML = skeletonLines();
     });
     document.getElementById('financialOverview').innerHTML = skeletonLines();
@@ -460,62 +582,48 @@
   }
 
   function renderDashboardError(message) {
-    document.getElementById('statsGrid').innerHTML = emptyState('Dashboard unavailable', message);
-    document.getElementById('dailyOverview').innerHTML = '';
+    document.getElementById('dailyOverview').innerHTML = emptyState('Dashboard unavailable', message);
+    document.getElementById('taskPulse').innerHTML = '';
   }
 
   function renderDashboard(data) {
     const stats = data.stats || {};
     const range = data.range || {};
-    const total = Number(stats.totalTasks) || 0;
-    const completed = Number(stats.completedTasks) || 0;
-    const pending = Number(stats.pendingTasks) || 0;
-    const completion = total ? Math.round((completed / total) * 100) : 0;
+    const tasks = Array.isArray(data.tasks) ? data.tasks : [];
+    const openNow = tasks.filter((task) => task.status !== 'Completed').length;
     document.getElementById('dashboardRangeLabel').textContent = (range.startDate && range.endDate)
-      ? 'Task stats use ' + range.startDate + ' to ' + range.endDate
-      : 'Filter task stats by date range';
+      ? 'Range views use ' + range.startDate + ' to ' + range.endDate + '. Today, cash flow, and deadlines stay current.'
+      : 'Range views use the selected dates. Today, cash flow, and deadlines stay current.';
 
-    const overview = [
-      { label: "Today's focus", value: String(pending), sub: pending === 1 ? 'Open task in range' : 'Open tasks in range', icon: 'clock', tone: pending ? '' : 'success' },
-      { label: 'Habit completion', value: (stats.habitCompletionRate || 0) + '%', sub: 'From logs in the selected range', icon: 'habits', tone: 'success' },
-      { label: "Today's spend", value: money(stats.todayExpenses), sub: 'Expenses recorded today', icon: 'expense', tone: 'danger' },
-      { label: 'Month balance', value: money(stats.monthlyBalance), sub: 'Income minus expenses this month', icon: 'balance', tone: (Number(stats.monthlyBalance) || 0) >= 0 ? 'success' : 'danger' }
-    ];
-    document.getElementById('dailyOverview').innerHTML = overview.map(renderStatCard).join('');
+    document.getElementById('dailyOverview').innerHTML = [
+      commandMetric('Open tasks', String(openNow), openNow === 1 ? 'Open task remaining' : 'Open tasks remaining', openNow ? '' : 'success'),
+      commandMetric('Habits today', habitTodayLabel(data.habits), 'From today\'s habit logs', 'success'),
+      commandMetric("Today's spend", money(stats.todayExpenses), 'Expenses recorded today', 'danger'),
+      commandMetric('Month balance', money(stats.monthlyBalance), 'Income minus expenses this month', (Number(stats.monthlyBalance) || 0) >= 0 ? 'success' : 'danger')
+    ].join('');
 
-    const cards = [
-      { label: 'Total tasks', value: String(total), sub: 'Due or created in the selected range', icon: 'tasks' },
-      { label: 'Completed', value: String(completed), sub: completion + '% of filtered tasks', icon: 'check', tone: 'success' },
-      { label: 'Pending', value: String(pending), sub: pending ? 'Still open in this range' : 'Nothing pending in this range', icon: 'clock' },
-      { label: 'Habit completion', value: (stats.habitCompletionRate || 0) + '%', sub: 'Completed habit logs in range', icon: 'habits', tone: 'success' },
-      { label: "Today's expenses", value: money(stats.todayExpenses), sub: 'Independent of the date filter', icon: 'expense', tone: 'danger' },
-      { label: 'Monthly expenses', value: money(stats.monthlyExpenses), sub: 'Current calendar month', icon: 'wallet', tone: 'danger' },
-      { label: 'Monthly income', value: money(stats.monthlyIncome), sub: 'Current calendar month', icon: 'income', tone: 'success' },
-      { label: 'Monthly balance', value: money(stats.monthlyBalance), sub: 'Income minus expenses', icon: 'balance' }
-    ];
-    document.getElementById('statsGrid').innerHTML = cards.map(renderStatCard).join('');
-
-    document.getElementById('financialOverview').innerHTML = [
-      ['Today', money(stats.todayExpenses)],
-      ['Income', money(stats.monthlyIncome)],
-      ['Expenses', money(stats.monthlyExpenses)],
-      ['Balance', money(stats.monthlyBalance)]
-    ].map((chip) => {
-      return '<div class="finance-chip"><span>' + escapeHtml(chip[0]) + '</span><strong>' + escapeHtml(chip[1]) + '</strong></div>';
-    }).join('');
-
-    renderChart('taskChart', data.charts && data.charts.tasks);
+    renderTaskPulse('taskPulse', tasks, stats, range);
+    renderCashflow('financialOverview', {
+      balance: stats.monthlyBalance,
+      income: stats.monthlyIncome,
+      expenses: stats.monthlyExpenses,
+      todayExpenses: stats.todayExpenses
+    });
     renderChart('financeChart', data.charts && data.charts.finance, true);
-    renderList('upcomingList', data.upcomingDeadlines, (item) => {
-      return '<div class="list-item"><div><div class="item-title">' + escapeHtml(item.title || 'Untitled') + '</div><div class="muted">' + escapeHtml(item.priority || item.status || 'Task') + '</div></div><div class="item-meta"><span class="badge">' + escapeHtml(item.due_date || '') + '</span></div></div>';
-    }, 'No upcoming deadlines.', 'Add a due date to a task to see it here.');
-    renderList('activityList', data.recentActivities, (item) => {
-      return '<div class="list-item"><div><div class="item-title">' + escapeHtml(item.title || '') + '</div><div class="muted">' + escapeHtml(item.meta || item.type || '') + '</div></div><div class="item-meta"><span class="badge">' + escapeHtml(item.type || '') + '</span></div></div>';
-    }, 'No recent activity yet.', 'Tasks, transactions, and journal entries will show up here.');
+    renderTrendChart('financeTrend', data.charts && data.charts.financeDaily);
+    renderDeadlineTimeline(data.upcomingDeadlines || []);
+    renderActivityFeed(data.recentActivities || []);
   }
 
-  function renderStatCard(card) {
-    return '<article class="card stat-card"><div class="stat-top"><span class="muted">' + escapeHtml(card.label) + '</span><span class="stat-icon' + (card.tone ? ' ' + card.tone : '') + '">' + (ICONS[card.icon] || ICONS.tasks) + '</span></div><strong>' + escapeHtml(String(card.value)) + '</strong><span class="stat-sub">' + escapeHtml(card.sub || '') + '</span></article>';
+  function commandMetric(label, value, detail, tone) {
+    return '<div class="command-metric' + (tone ? ' ' + tone : '') + '"><span>' + escapeHtml(label) + '</span><strong>' + escapeHtml(String(value)) + '</strong><small>' + escapeHtml(detail || '') + '</small></div>';
+  }
+
+  function habitTodayLabel(habitsData) {
+    const habits = ((habitsData && habitsData.habits) || []).filter((habit) => habit.is_active !== false);
+    if (!habits.length) return 'No habits';
+    const done = habits.filter((habit) => habit.completedToday).length;
+    return done + ' of ' + habits.length;
   }
 
   function loadDashboardTasks(done) {
@@ -548,6 +656,15 @@
       const reason = task.overdue ? 'Overdue' : task.due_date === today ? 'Due today' : task.priority === 'High' ? 'High priority' : task.status;
       return '<div class="priority-item' + (task.overdue ? ' overdue' : '') + '"><div><div class="item-title">' + escapeHtml(task.title || 'Untitled') + '</div><div class="muted">' + escapeHtml(task.due_date || 'No deadline') + '</div></div><div class="item-meta"><span class="badge ' + escapeHtml(String(task.priority || 'Medium').toLowerCase()) + '">' + escapeHtml(task.priority || 'Medium') + '</span><span class="badge' + (task.overdue ? ' overdue' : '') + '">' + escapeHtml(reason) + '</span></div></div>';
     }, 'No open priorities.', 'Create a task to start filling today\'s list.');
+    if (state.dashboard) {
+      renderTaskPulse('taskPulse', tasks, state.dashboard.stats || {}, state.dashboard.range || {});
+      const openNow = open.length;
+      const strip = document.getElementById('dailyOverview');
+      if (strip && strip.querySelector('.command-metric')) {
+        const first = strip.querySelector('.command-metric strong');
+        if (first) first.textContent = String(openNow);
+      }
+    }
   }
 
   function priorityScore(task, today) {
@@ -564,8 +681,8 @@
     if (!document.getElementById('habitProgress').children.length) {
       document.getElementById('habitProgress').innerHTML = skeletonLines();
     }
-    if (!document.getElementById('weeklyProductivity').children.length) {
-      document.getElementById('weeklyProductivity').innerHTML = skeletonLines();
+    if (!document.getElementById('habitWeekHeat').children.length) {
+      document.getElementById('habitWeekHeat').innerHTML = skeletonLines();
     }
     const monthValue = todayInput().slice(0, 7);
     google.script.run
@@ -573,10 +690,10 @@
         if (!result || !result.success) {
           const message = (result && result.message) || 'Unable to load habits.';
           document.getElementById('habitProgress').innerHTML = emptyState('Habit progress unavailable', message);
-          document.getElementById('weeklyProductivity').innerHTML = emptyState('Weekly productivity unavailable', message);
+          document.getElementById('habitWeekHeat').innerHTML = emptyState('Weekly consistency unavailable', message);
         } else {
           renderHabitProgress(result.data || {});
-          renderWeeklyProductivity(result.data || {});
+          renderHabitWeekHeat(result.data || {});
           saveSessionCache({ habits: result.data || {} });
         }
         if (done) done();
@@ -584,7 +701,7 @@
       .withFailureHandler((error) => {
         const message = error.message || 'Unable to load habits.';
         document.getElementById('habitProgress').innerHTML = emptyState('Habit progress unavailable', message);
-        document.getElementById('weeklyProductivity').innerHTML = emptyState('Weekly productivity unavailable', message);
+        document.getElementById('habitWeekHeat').innerHTML = emptyState('Weekly consistency unavailable', message);
         if (done) done();
       })
       .getHabitTrackerData({ month: monthValue, includeArchived: false });
@@ -598,24 +715,34 @@
       return;
     }
     const done = active.filter((habit) => habit.completedToday).length;
-    const summary = '<div class="list-item"><div><div class="item-title">' + escapeHtml(done + ' of ' + active.length + ' done today') + '</div><div class="muted">Based on today\'s habit logs</div></div><span class="badge">' + escapeHtml(String(Math.round((done / active.length) * 100))) + '%</span></div>';
-    document.getElementById('habitProgress').innerHTML = summary + active.slice(0, 6).map((habit) => {
-      return '<div class="habit-progress-item"><div><div class="item-title">' + escapeHtml(habit.name) + '</div><div class="muted">' + escapeHtml(habit.category || 'Personal') + ' · ' + escapeHtml(String(habit.streak || 0)) + ' streak</div></div><span class="badge' + (habit.completedToday ? ' low' : '') + '">' + escapeHtml(habit.completedToday ? 'Done' : 'Open') + '</span></div>';
-    }).join('');
+    const percent = Math.round((done / active.length) * 100);
+    document.getElementById('habitProgress').innerHTML =
+      '<div class="progress-block">' +
+        '<div class="progress-meta"><strong>' + escapeHtml(done + ' of ' + active.length) + '</strong><span class="muted">done today</span></div>' +
+        '<div class="progress-track"><div class="progress-fill success" style="width:' + percent + '%"></div></div>' +
+      '</div>' +
+      active.slice(0, 5).map((habit) => {
+        return '<div class="habit-progress-item"><div><div class="item-title">' + escapeHtml(habit.name) + '</div><div class="muted">' + escapeHtml(habit.category || 'Personal') + ' · ' + escapeHtml(String(habit.streak || 0)) + ' streak</div></div><span class="badge' + (habit.completedToday ? ' low' : '') + '">' + escapeHtml(habit.completedToday ? 'Done' : 'Open') + '</span></div>';
+      }).join('');
+    const metric = document.querySelector('#dailyOverview .command-metric:nth-child(2) strong');
+    if (metric) metric.textContent = done + ' of ' + active.length;
   }
 
-  function renderWeeklyProductivity(data) {
+  function renderHabitWeekHeat(data) {
+    const target = document.getElementById('habitWeekHeat');
     const weekly = (data && data.weekly) || [];
     const dates = (data && data.weekDates) || [];
     if (!weekly.length || !dates.length) {
-      document.getElementById('weeklyProductivity').innerHTML = emptyState('No weekly habit data', 'Habit checks for this week will appear here.');
+      target.innerHTML = emptyState('No weekly habit data', 'Habit checks for this week will appear here.');
       return;
     }
-    const rows = dates.map((date, index) => {
-      const completed = weekly.reduce((total, row) => total + ((row.days[index] && row.days[index].completed) ? 1 : 0), 0);
-      return { label: date.slice(5), value: completed };
-    });
-    renderChart('weeklyProductivity', rows);
+    const today = todayInput();
+    const header = '<div class="habit-heat-row"><span class="heat-label">This week</span>' + dates.map((date) => '<span class="heat-label">' + escapeHtml(weekdayShort(date)) + '</span>').join('') + '</div>';
+    target.innerHTML = header + weekly.map((row) => {
+      return '<div class="habit-heat-row"><strong>' + escapeHtml(row.name) + '</strong>' + row.days.map((day) => {
+        return '<span class="heat-cell' + (day.completed ? ' done' : '') + (day.date === today ? ' today' : '') + '" title="' + escapeHtml(row.name + ' · ' + day.date) + '"></span>';
+      }).join('') + '</div>';
+    }).join('');
   }
 
   function loadDailyInsight(force) {
@@ -676,27 +803,186 @@
 
   function renderChart(elementId, rows, currency) {
     const target = document.getElementById(elementId);
+    if (!target) return;
     const items = rows || [];
+    const total = items.reduce((sum, item) => sum + (Number(item.value) || 0), 0);
     const max = Math.max.apply(null, items.map((item) => Number(item.value) || 0).concat([1]));
-    if (!items.length) {
+    if (!items.length || total <= 0) {
       target.innerHTML = emptyState('No chart data yet', 'Records will appear here once they exist in your database.');
       return;
     }
     target.innerHTML = items.map((item, index) => {
       const value = Number(item.value) || 0;
       const width = Math.round((value / max) * 100);
+      const share = total ? Math.round((value / total) * 100) : 0;
       const label = currency ? money(value) : String(value);
-      return '<div class="bar-row"><span>' + escapeHtml(item.label) + '</span><div class="bar-track"><div class="bar-fill' + (index === 0 ? ' success' : '') + '" style="width:' + width + '%"></div></div><span>' + escapeHtml(label) + '</span></div>';
+      const tone = item.label === 'Income' || item.label === 'Completed' || item.label === 'Happy' || item.label === 'Productive' || item.label === 'Motivated'
+        ? ' success'
+        : item.label === 'Expenses' || item.label === 'Stressed'
+          ? ' danger'
+          : item.label === 'Tired'
+            ? ' warning'
+            : index === 0 ? ' success' : '';
+      return '<div class="bar-row"><span>' + escapeHtml(item.label) + '</span><div class="bar-track"><div class="bar-fill' + tone + '" style="width:' + width + '%"></div></div><span>' + escapeHtml(label) + (currency ? '' : ' · ' + share + '%') + '</span></div>';
     }).join('');
   }
 
   function renderList(elementId, rows, renderer, emptyTitle, emptyDetail) {
     const target = document.getElementById(elementId);
+    if (!target) return;
     if (!rows || !rows.length) {
       target.innerHTML = emptyState(emptyTitle, emptyDetail || '');
       return;
     }
     target.innerHTML = rows.map(renderer).join('');
+  }
+
+  function taskStatusCounts(tasks) {
+    const list = tasks || [];
+    return {
+      total: list.length,
+      completed: list.filter((task) => task.status === 'Completed').length,
+      inProgress: list.filter((task) => task.status === 'In Progress').length,
+      pending: list.filter((task) => task.status !== 'Completed' && task.status !== 'In Progress').length
+    };
+  }
+
+  function renderTaskPulse(elementId, tasks, stats, range) {
+    const target = document.getElementById(elementId);
+    if (!target) return;
+    const counts = taskStatusCounts(tasks);
+    const completion = counts.total ? Math.round((counts.completed / counts.total) * 100) : 0;
+    const rangeTotal = Number(stats && stats.totalTasks) || 0;
+    const rangeCompleted = Number(stats && stats.completedTasks) || 0;
+    const rangeRate = rangeTotal ? Math.round((rangeCompleted / rangeTotal) * 100) : 0;
+    if (!counts.total && !rangeTotal) {
+      target.innerHTML = emptyState('No tasks yet', 'Create a task to see completion progress.');
+      return;
+    }
+    const width = (value) => counts.total ? Math.round((value / counts.total) * 100) : 0;
+    const interactive = elementId === 'taskListPulse';
+    const legendItem = (status, label, count, klass) => {
+      const inner = '<i class="' + klass + '"></i>' + escapeHtml(label + ' ' + count);
+      return interactive
+        ? '<button type="button" data-status="' + escapeHtml(status) + '">' + inner + '</button>'
+        : '<span>' + inner + '</span>';
+    };
+    target.innerHTML =
+      '<div class="progress-block">' +
+        '<div class="progress-meta"><strong>' + escapeHtml(String(completion)) + '%</strong><span class="muted">' + escapeHtml(counts.completed + ' of ' + counts.total + ' tasks complete') + '</span></div>' +
+        '<div class="progress-track"><div class="progress-fill success" style="width:' + completion + '%"></div></div>' +
+        '<div class="status-stack" aria-hidden="true">' +
+          '<span class="status-seg completed" style="width:' + width(counts.completed) + '%"></span>' +
+          '<span class="status-seg progress" style="width:' + width(counts.inProgress) + '%"></span>' +
+          '<span class="status-seg pending" style="width:' + width(counts.pending) + '%"></span>' +
+        '</div>' +
+        '<div class="status-legend">' +
+          legendItem('Completed', 'Completed', counts.completed, 'completed') +
+          legendItem('In Progress', 'In progress', counts.inProgress, 'progress') +
+          legendItem('Pending', 'Pending', counts.pending, 'pending') +
+        '</div>' +
+        (range && range.startDate
+          ? '<p class="range-note">Selected range: ' + escapeHtml(String(rangeCompleted)) + ' of ' + escapeHtml(String(rangeTotal)) + ' tasks complete (' + escapeHtml(String(rangeRate)) + '%).</p>'
+          : '') +
+      '</div>';
+  }
+
+  function renderCashflow(elementId, summary) {
+    const target = document.getElementById(elementId);
+    if (!target) return;
+    const balance = Number(summary && summary.balance) || 0;
+    target.innerHTML =
+      '<div class="cashflow-primary' + (balance >= 0 ? ' success' : ' danger') + '"><span>Month balance</span><strong>' + escapeHtml(money(balance)) + '</strong></div>' +
+      '<div class="cashflow-item"><span>Income</span><strong class="amount-income">' + escapeHtml(money(summary && summary.income)) + '</strong></div>' +
+      '<div class="cashflow-item"><span>Expenses</span><strong class="amount-expense">' + escapeHtml(money(summary && summary.expenses)) + '</strong></div>' +
+      '<div class="cashflow-item"><span>Today</span><strong>' + escapeHtml(money(summary && summary.todayExpenses)) + '</strong></div>';
+  }
+
+  function renderTrendChart(elementId, rows) {
+    const target = document.getElementById(elementId);
+    if (!target) return;
+    const items = rows || [];
+    const max = Math.max.apply(null, items.map((item) => Math.max(Number(item.income) || 0, Number(item.expenses) || 0)).concat([0]));
+    if (!items.length || max <= 0) {
+      target.innerHTML = emptyState('No daily movement yet', 'Income and expenses for this month will appear here.');
+      return;
+    }
+    target.innerHTML = items.map((item) => {
+      const income = Number(item.income) || 0;
+      const expenses = Number(item.expenses) || 0;
+      const incomeHeight = income ? Math.max(4, Math.round((income / max) * 92)) : 0;
+      const expenseHeight = expenses ? Math.max(4, Math.round((expenses / max) * 92)) : 0;
+      const showLabel = item.label === '01' || item.label === '15' || item.date === todayInput() || item.label === items[items.length - 1].label;
+      return '<div class="trend-col" title="' + escapeHtml((item.date || '') + ' · In ' + money(income) + ' · Out ' + money(expenses)) + '">' +
+        '<div class="trend-bars">' +
+          '<span class="trend-bar income" style="height:' + incomeHeight + 'px"></span>' +
+          '<span class="trend-bar expense" style="height:' + expenseHeight + 'px"></span>' +
+        '</div>' +
+        '<span>' + (showLabel ? escapeHtml(item.label || '') : '') + '</span>' +
+      '</div>';
+    }).join('');
+  }
+
+  function renderDeadlineTimeline(rows) {
+    const target = document.getElementById('upcomingList');
+    if (!rows || !rows.length) {
+      target.innerHTML = emptyState('No upcoming deadlines.', 'Add a due date to a task to see it here.');
+      return;
+    }
+    const today = todayInput();
+    target.innerHTML = rows.map((item) => {
+      const overdue = item.due_date && item.due_date < today && item.status !== 'Completed';
+      const when = item.due_date === today ? 'Today' : (item.due_date || '');
+      return '<div class="timeline-item' + (overdue ? ' overdue' : '') + '">' +
+        '<div class="timeline-when">' + escapeHtml(when) + '</div>' +
+        '<div class="timeline-rail"><i></i></div>' +
+        '<div class="timeline-body"><div class="item-title">' + escapeHtml(item.title || 'Untitled') + '</div><div class="muted">' + escapeHtml((item.priority || 'Medium') + ' · ' + (item.status || 'Pending')) + '</div></div>' +
+      '</div>';
+    }).join('');
+  }
+
+  function renderActivityFeed(rows) {
+    const target = document.getElementById('activityList');
+    if (!rows || !rows.length) {
+      target.innerHTML = emptyState('No recent activity yet.', 'Tasks, transactions, and journal entries will show up here.');
+      return;
+    }
+    target.innerHTML = rows.map((item) => {
+      const when = String(item.date || '').slice(0, 10) || 'Recent';
+      return '<div class="activity-item">' +
+        '<div class="activity-when">' + escapeHtml(when) + '</div>' +
+        '<div class="activity-rail"><i></i></div>' +
+        '<div class="activity-body"><div class="item-title">' + escapeHtml(item.title || '') + '</div><div class="muted">' + escapeHtml((item.type || '') + (item.meta ? ' · ' + item.meta : '')) + '</div></div>' +
+      '</div>';
+    }).join('');
+  }
+
+  function weekdayShort(iso) {
+    const names = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+    return names[mondayIndex(iso)] || '';
+  }
+
+  function mondayIndex(iso) {
+    const parts = String(iso || '').split('-').map(Number);
+    if (parts.length < 3) return 0;
+    const day = new Date(Date.UTC(parts[0], parts[1] - 1, parts[2])).getUTCDay();
+    return (day + 6) % 7;
+  }
+
+  function renderMonthCalendar(elementId, days, options) {
+    const target = document.getElementById(elementId);
+    if (!target) return;
+    const items = days || [];
+    if (!items.length) {
+      target.innerHTML = emptyState((options && options.emptyTitle) || 'No monthly data yet', (options && options.emptyDetail) || '');
+      return;
+    }
+    const pad = mondayIndex(items[0].date);
+    const headers = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((name) => '<span>' + name + '</span>').join('');
+    const blanks = Array.from({ length: pad }).map(() => '<div class="month-cell pad"></div>').join('');
+    target.innerHTML =
+      '<div class="month-weekdays">' + headers + '</div>' +
+      '<div class="month-grid">' + blanks + items.map((day) => options.renderDay(day)).join('') + '</div>';
   }
 
   function loadTasks(forceRefresh) {
@@ -706,6 +992,7 @@
       renderTasks(state.tasks);
     } else {
       document.getElementById('tasksList').innerHTML = skeletonLines();
+      document.getElementById('taskListPulse').innerHTML = skeletonLines();
     }
     const filters = getTaskFilters();
     filters.forceRefresh = forceRefresh === true;
@@ -737,6 +1024,7 @@
   }
 
   function renderTasks(tasks) {
+    renderTaskPulse('taskListPulse', tasks, null, null);
     const overdueCount = tasks.filter((task) => task.overdue).length;
     const summary = document.getElementById('overdueSummary');
     if (overdueCount) {
@@ -764,10 +1052,10 @@
               (task.overdue ? '<span class="badge overdue">Overdue</span>' : '') +
             '</div>' +
           '</div>' +
-          '<div class="muted">' + escapeHtml(task.description || 'No description') + '</div>' +
+          (task.description ? '<div class="muted">' + escapeHtml(task.description) + '</div>' : '') +
           '<div class="task-meta muted">Deadline: ' + escapeHtml(task.due_date || 'None') + (task.calendar_event_id ? ' · On Calendar' : '') + '</div>' +
           '<div class="task-actions">' +
-            (task.status !== 'Completed' ? '<button class="small-button" data-action="complete" type="button">Complete</button>' : '') +
+            (task.status !== 'Completed' ? '<button class="small-button complete-action" data-action="complete" type="button">Complete</button>' : '') +
             (task.due_date ? '<button class="small-button" data-action="calendar" type="button">' + (task.calendar_event_id ? 'Update Calendar' : 'Add to Calendar') + '</button>' : '') +
             '<button class="small-button" data-action="edit" type="button">Edit</button>' +
             '<button class="small-button" data-action="priority" type="button">Cycle priority</button>' +
@@ -850,8 +1138,10 @@
       renderHabits(cached.habitsView);
     } else {
       document.getElementById('habitsList').innerHTML = skeletonLines();
+      document.getElementById('habitTodaySummary').innerHTML = skeletonLines();
       document.getElementById('habitWeek').innerHTML = skeletonLines();
       document.getElementById('habitMonthCalendar').innerHTML = skeletonLines();
+      document.getElementById('habitMonthHeat').innerHTML = skeletonLines();
     }
     google.script.run
       .withSuccessHandler((result) => {
@@ -878,10 +1168,24 @@
   function renderHabits(data) {
     const habits = (data && data.habits) || [];
     const list = document.getElementById('habitsList');
+    const active = habits.filter((habit) => habit.is_active);
+    const doneToday = active.filter((habit) => habit.completedToday).length;
+    const summary = document.getElementById('habitTodaySummary');
+    if (!active.length) {
+      summary.innerHTML = '';
+    } else {
+      const percent = Math.round((doneToday / active.length) * 100);
+      summary.innerHTML =
+        '<div class="progress-block">' +
+          '<div class="progress-meta"><strong>' + escapeHtml(doneToday + ' of ' + active.length) + '</strong><span class="muted">active habits done today</span></div>' +
+          '<div class="progress-track"><div class="progress-fill success" style="width:' + percent + '%"></div></div>' +
+        '</div>';
+    }
     if (!habits.length) {
       list.innerHTML = emptyState('No habits yet', 'Create one to start tracking.');
     } else {
       list.innerHTML = habits.map((habit) => {
+        const rate = Math.max(0, Math.min(100, Number(habit.completionRate) || 0));
         return (
           '<article class="habit-item' + (habit.is_active ? '' : ' archived') + '" data-id="' + escapeHtml(habit.habit_id) + '">' +
             '<div class="task-top">' +
@@ -890,10 +1194,11 @@
                 '<span class="badge">' + escapeHtml(habit.category) + '</span>' +
                 '<span class="badge">' + escapeHtml(habit.target_frequency) + '</span>' +
                 '<span class="badge">' + escapeHtml(String(habit.streak)) + ' streak</span>' +
-                '<span class="badge">' + escapeHtml(String(habit.completionRate)) + '%</span>' +
+                '<span class="badge">' + escapeHtml(String(rate)) + '% this month</span>' +
               '</div>' +
             '</div>' +
-            '<div class="muted">' + escapeHtml(habit.description || 'No description') + '</div>' +
+            (habit.description ? '<div class="muted">' + escapeHtml(habit.description) + '</div>' : '') +
+            '<div class="habit-rate" title="' + escapeHtml(rate + '% of expected completions this month') + '"><span style="width:' + rate + '%"></span></div>' +
             '<div class="task-actions">' +
               (habit.is_active ? '<button class="check-button' + (habit.completedToday ? ' done' : '') + '" data-action="toggle" type="button">' + (habit.completedToday ? '✓' : '') + '</button>' : '') +
               '<button class="small-button" data-action="edit" type="button">Edit</button>' +
@@ -908,6 +1213,7 @@
 
     renderHabitWeek(data);
     renderHabitMonth(data);
+    renderHabitMonthHeat(data);
   }
 
   function renderHabitWeek(data) {
@@ -927,15 +1233,31 @@
   }
 
   function renderHabitMonth(data) {
-    const target = document.getElementById('habitMonthCalendar');
     const days = (data && data.monthly && data.monthly.days) || [];
-    if (!days.length) {
-      target.innerHTML = emptyState('No monthly habit data yet', 'Completions for the selected month will appear here.');
+    renderMonthCalendar('habitMonthCalendar', days, {
+      emptyTitle: 'No monthly habit data yet',
+      emptyDetail: 'Completions for the selected month will appear here.',
+      renderDay: (day) => {
+        const ratio = day.habitCount ? (Number(day.completedCount) || 0) / day.habitCount : 0;
+        const heat = ratio <= 0 ? '' : ratio < 0.34 ? ' heat-1' : ratio < 0.67 ? ' heat-2' : ratio < 1 ? ' heat-3' : ' heat-4';
+        return '<div class="month-cell' + heat + '" title="' + escapeHtml(day.date + ' · ' + day.completedCount + ' completed') + '">' + escapeHtml(day.date.slice(8)) + '<span>' + escapeHtml(String(day.completedCount || 0)) + '</span></div>';
+      }
+    });
+  }
+
+  function renderHabitMonthHeat(data) {
+    const target = document.getElementById('habitMonthHeat');
+    const rows = (data && data.monthly && data.monthly.habits) || [];
+    const dates = (data && data.monthDates) || [];
+    if (!rows.length || !dates.length) {
+      target.innerHTML = emptyState('No habit streaks yet', 'Active habits will appear as a monthly pattern here.');
       return;
     }
-    target.innerHTML = days.map((day) => {
-      const done = day.completedCount > 0;
-      return '<div class="month-cell' + (done ? ' done' : '') + '" title="' + escapeHtml(day.date) + '">' + escapeHtml(day.date.slice(8)) + '<span>' + escapeHtml(String(day.completedCount)) + '</span></div>';
+    const today = todayInput();
+    target.innerHTML = rows.map((row) => {
+      return '<div class="habit-heat-row month-heat" style="grid-template-columns:minmax(88px,120px) repeat(' + dates.length + ',minmax(12px,1fr))"><strong>' + escapeHtml(row.name) + '</strong>' + (row.days || []).map((day) => {
+        return '<button class="heat-cell' + (day.completed ? ' done' : '') + (day.date === today ? ' today' : '') + '" data-habit="' + escapeHtml(row.habit_id) + '" data-date="' + escapeHtml(day.date) + '" type="button" title="' + escapeHtml(row.name + ' · ' + day.date) + '"></button>';
+      }).join('') + '</div>';
     }).join('');
   }
 
@@ -1003,7 +1325,8 @@
       renderExpenses(cached.expensesView);
     } else {
       document.getElementById('expensesList').innerHTML = skeletonLines();
-      document.getElementById('expenseSummary').innerHTML = skeletonCards(4);
+      document.getElementById('expenseSummary').innerHTML = skeletonLines();
+      document.getElementById('expenseTrendChart').innerHTML = skeletonLines();
     }
     google.script.run
       .withSuccessHandler((result) => {
@@ -1031,14 +1354,9 @@
 
   function renderExpenses(data) {
     const summary = (data && data.summary) || {};
-    document.getElementById('expenseSummary').innerHTML = [
-      { label: 'Income', value: money(summary.income), sub: 'This month', icon: 'income', tone: 'success' },
-      { label: 'Expenses', value: money(summary.expenses), sub: 'This month', icon: 'expense', tone: 'danger' },
-      { label: 'Balance', value: money(summary.balance), sub: 'Income minus expenses', icon: 'balance' },
-      { label: "Today's expenses", value: money(summary.todayExpenses), sub: 'Recorded today', icon: 'wallet', tone: 'danger' }
-    ].map(renderStatCard).join('');
-
+    renderCashflow('expenseSummary', summary);
     renderChart('expenseCompareChart', data.comparison, true);
+    renderTrendChart('expenseTrendChart', data.dailyTrend);
     renderChart('expenseBreakdownChart', data.breakdown, true);
 
     const rows = (data && data.records) || [];
@@ -1050,12 +1368,11 @@
     target.innerHTML = rows.map((entry) => {
       const amountClass = entry.type === 'Income' ? 'amount-income' : 'amount-expense';
       return (
-        '<article class="expense-item" data-id="' + escapeHtml(entry.expense_id) + '">' +
-          '<div class="task-top">' +
-            '<div class="task-title">' + escapeHtml(entry.description || entry.category) + '</div>' +
-            '<strong class="' + amountClass + '">' + escapeHtml((entry.type === 'Income' ? '+' : '-') + money(entry.amount)) + '</strong>' +
-          '</div>' +
-          '<div class="task-meta muted">' + escapeHtml(entry.date) + ' · ' + escapeHtml(entry.category) + ' · ' + escapeHtml(entry.type) + '</div>' +
+        '<article class="ledger-row expense-item" data-id="' + escapeHtml(entry.expense_id) + '">' +
+          '<span class="ledger-date muted">' + escapeHtml(entry.date) + '</span>' +
+          '<div><div class="task-title">' + escapeHtml(entry.description || entry.category) + '</div></div>' +
+          '<span class="ledger-category muted">' + escapeHtml(entry.category) + '</span>' +
+          '<strong class="' + amountClass + '">' + escapeHtml((entry.type === 'Income' ? '+' : '-') + money(entry.amount)) + '</strong>' +
           '<div class="task-actions">' +
             '<button class="small-button" data-action="edit" type="button">Edit</button>' +
             '<button class="small-button" data-action="delete" type="button">Delete</button>' +
@@ -1118,7 +1435,8 @@
       renderJournal(cached.journalView);
     } else {
       document.getElementById('journalList').innerHTML = skeletonLines();
-      document.getElementById('journalOverview').innerHTML = skeletonCards(2);
+      document.getElementById('journalMonthCalendar').innerHTML = skeletonLines();
+      document.getElementById('journalMoodChart').innerHTML = skeletonLines();
     }
     google.script.run
       .withSuccessHandler((result) => {
@@ -1146,18 +1464,35 @@
 
   function renderJournal(data) {
     const overview = (data && data.overview) || {};
-    document.getElementById('journalOverview').innerHTML = [
-      { label: 'Entries this month', value: String(overview.totalEntries || 0), sub: 'From journal records', icon: 'inbox' },
-      { label: 'Days written', value: String(overview.daysWritten || 0), sub: 'Distinct dates this month', icon: 'calendar' }
-    ].map(renderStatCard).join('');
+    const entriesThisMonth = Number(overview.totalEntries) || 0;
+    const daysWritten = Number(overview.daysWritten) || 0;
+    document.getElementById('journalOverview').textContent = entriesThisMonth
+      ? entriesThisMonth + (entriesThisMonth === 1 ? ' entry' : ' entries') + ' across ' + daysWritten + ' day' + (daysWritten === 1 ? '' : 's') + ' this month'
+      : 'No journal entries recorded this month yet';
 
-    renderChart('journalMoodChart', overview.moods || []);
-    const days = overview.days || [];
-    document.getElementById('journalMonthCalendar').innerHTML = days.map((day) => {
-      return '<div class="month-cell' + (day.count ? ' done' : '') + '" title="' + escapeHtml(day.date) + '">' + escapeHtml(day.date.slice(8)) + '</div>';
-    }).join('') || emptyState('No monthly journal data yet', 'Entries for the selected month will light up this calendar.');
+    renderChart('journalMoodChart', (overview.moods || []).filter((item) => Number(item.value) > 0));
+    renderMonthCalendar('journalMonthCalendar', overview.days || [], {
+      emptyTitle: 'No monthly journal data yet',
+      emptyDetail: 'Entries for the selected month will light up this calendar.',
+      renderDay: (day) => {
+        const moodClass = day.mood ? ' mood-' + String(day.mood).toLowerCase() : '';
+        const title = day.date + (day.mood ? ' · ' + day.mood : '') + (day.count ? ' · ' + day.count + ' entr' + (day.count === 1 ? 'y' : 'ies') : '');
+        return '<button class="month-cell' + moodClass + (state.journalDay === day.date ? ' today' : '') + '" type="button" data-date="' + escapeHtml(day.date) + '" title="' + escapeHtml(title) + '">' + escapeHtml(day.date.slice(8)) + '</button>';
+      }
+    });
+    document.getElementById('journalMoodLegend').innerHTML = ['Happy', 'Productive', 'Neutral', 'Tired', 'Stressed', 'Motivated'].map((mood) => {
+      return '<span><i class="mood-swatch mood-' + mood.toLowerCase() + '"></i>' + escapeHtml(mood) + '</span>';
+    }).join('');
 
-    const entries = (data && data.entries) || [];
+    const entries = ((data && data.entries) || []).filter((entry) => !state.journalDay || entry.date === state.journalDay);
+    const dayFilter = document.getElementById('journalDayFilter');
+    if (state.journalDay) {
+      dayFilter.classList.remove('hidden');
+      dayFilter.innerHTML = '<span>Showing ' + escapeHtml(state.journalDay) + '</span><button class="small-button" type="button" data-clear-day>Show month</button>';
+    } else {
+      dayFilter.classList.add('hidden');
+      dayFilter.innerHTML = '';
+    }
     const target = document.getElementById('journalList');
     if (!entries.length) {
       target.innerHTML = emptyState('No journal entries match the current filters', 'Write an entry or adjust search and mood filters.');
@@ -1198,7 +1533,7 @@
     document.getElementById('journalModalTitle').textContent = entry ? 'Edit entry' : 'New entry';
     document.getElementById('journalId').value = entry ? entry.journal_id : '';
     document.getElementById('journalDate').value = entry ? entry.date : todayInput();
-    document.getElementById('journalMood').value = entry ? entry.mood : 'Neutral';
+    setJournalMood(entry ? entry.mood : 'Neutral');
     document.getElementById('journalTitle').value = entry ? entry.title : '';
     document.getElementById('journalContent').value = entry ? entry.content : '';
     document.getElementById('journalModal').classList.remove('hidden');
@@ -1337,16 +1672,18 @@
     }
     target.innerHTML = events.map((event) => {
       const when = event.all_day
-        ? (event.date + (event.end_date && event.end_date !== event.date ? ' to ' + event.end_date : '') + ' · All day')
-        : (event.date + ' · ' + event.start_time + '-' + event.end_time);
+        ? 'All day'
+        : ((event.start_time || '') + (event.end_time ? '-' + event.end_time : ''));
+      const dateLabel = event.date === todayInput() ? 'Today' : (event.date || '');
       return (
-        '<article class="event-item" data-id="' + escapeHtml(event.event_id) + '">' +
-          '<div class="task-top">' +
+        '<article class="timeline-item event-item" data-id="' + escapeHtml(event.event_id) + '">' +
+          '<div class="timeline-when">' + escapeHtml(dateLabel) + '<div>' + escapeHtml(when) + '</div></div>' +
+          '<div class="timeline-rail"><i></i></div>' +
+          '<div class="timeline-body">' +
             '<div class="task-title">' + escapeHtml(event.title || 'Untitled event') + '</div>' +
-            '<span class="muted">' + escapeHtml(when) + '</span>' +
+            (event.description ? '<div class="muted">' + escapeHtml(event.description) + '</div>' : '') +
+            (editable ? '<div class="task-actions"><button class="small-button" data-action="edit" type="button">Edit</button></div>' : '') +
           '</div>' +
-          (event.description ? '<div class="muted">' + escapeHtml(event.description) + '</div>' : '') +
-          (editable ? '<div class="task-actions"><button class="small-button" data-action="edit" type="button">Edit</button></div>' : '') +
         '</article>'
       );
     }).join('');
@@ -1453,13 +1790,11 @@
       statusTarget.innerHTML = rows.map((row) => {
         const info = row[1] || {};
         return (
-          '<article class="status-item">' +
-            '<div class="task-top">' +
-              '<div class="task-title">' + escapeHtml(row[0]) + '</div>' +
-              '<span class="' + (info.available ? 'status-ok' : 'status-warn') + '">' + escapeHtml(info.available ? 'Ready' : 'Needs attention') + '</span>' +
-            '</div>' +
+          '<div class="status-row">' +
+            '<div class="task-title">' + escapeHtml(row[0]) + '</div>' +
+            '<span class="' + (info.available ? 'status-ok' : 'status-warn') + '">' + escapeHtml(info.available ? 'Ready' : 'Needs attention') + '</span>' +
             '<div class="muted">' + escapeHtml(info.message || '') + '</div>' +
-          '</article>'
+          '</div>'
         );
       }).join('');
     }

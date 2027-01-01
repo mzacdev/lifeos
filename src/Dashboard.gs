@@ -47,6 +47,9 @@ function loadDashboardData_(filters) {
     var pendingTasks = filteredTasks.filter(function (task) {
       return String(task.status) !== 'Completed';
     }).length;
+    var inProgressTasks = filteredTasks.filter(function (task) {
+      return String(task.status) === 'In Progress';
+    }).length;
 
     var todayExpenses = sumByType_(expenses.filter(function (entry) {
       return formatDate_(entry.date) === today;
@@ -76,6 +79,7 @@ function loadDashboardData_(filters) {
         totalTasks: totalTasks,
         completedTasks: completedTasks,
         pendingTasks: pendingTasks,
+        inProgressTasks: inProgressTasks,
         habitCompletionRate: habitRate,
         todayExpenses: todayExpenses,
         monthlyExpenses: monthlyExpenses,
@@ -85,12 +89,14 @@ function loadDashboardData_(filters) {
       charts: {
         tasks: [
           { label: 'Completed', value: completedTasks },
-          { label: 'Pending', value: pendingTasks }
+          { label: 'In Progress', value: inProgressTasks },
+          { label: 'Pending', value: pendingTasks - inProgressTasks }
         ],
         finance: [
           { label: 'Income', value: monthlyIncome },
           { label: 'Expenses', value: monthlyExpenses }
-        ]
+        ],
+        financeDaily: buildFinanceDaily_(expenses, month)
       },
       upcomingDeadlines: upcoming,
       recentActivities: recent,

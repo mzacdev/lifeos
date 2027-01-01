@@ -6,10 +6,10 @@
   <button class="primary-button" id="newTaskButton" type="button">New task</button>
 </div>
 
-<div class="card filters compact-filters" id="taskFilters">
+<div class="filters compact-filters filter-bar" id="taskFilters">
   <label>
     Search
-    <input type="search" id="taskSearch" placeholder="Search title or description" />
+    <input type="search" id="taskSearch" placeholder="Search title or description" enterkeyhint="search" autocomplete="off" />
   </label>
   <label>
     Status
@@ -35,7 +35,8 @@
   </label>
 </div>
 
-<div class="card">
+<div class="panel">
+  <div id="taskListPulse" class="task-pulse"></div>
   <div id="overdueSummary" class="overdue-summary hidden"></div>
   <div id="tasksList" class="stack"></div>
 </div>
@@ -47,7 +48,7 @@
       <input type="hidden" id="taskId" />
       <label>
         Title
-        <input type="text" id="taskTitle" maxlength="120" required />
+        <input type="text" id="taskTitle" maxlength="120" required autocomplete="off" enterkeyhint="next" />
       </label>
       <label>
         Description

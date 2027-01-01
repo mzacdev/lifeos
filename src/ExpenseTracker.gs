@@ -62,7 +62,8 @@ function loadExpenseTrackerData_(filters) {
       comparison: [
         { label: 'Income', value: income },
         { label: 'Expenses', value: expenses }
-      ]
+      ],
+      dailyTrend: buildFinanceDaily_(monthRecords, month)
     });
 }
 
@@ -185,6 +186,33 @@ function sumExpenseType_(rows, type) {
     }
     return total + toNumber_(row.amount);
   }, 0);
+}
+
+function buildFinanceDaily_(rows, month) {
+  var dates = monthDates_(month);
+  var incomeByDate = {};
+  var expenseByDate = {};
+
+  (rows || []).forEach(function (row) {
+    var date = normalizeIsoDate_(row.date);
+    if (!date || date.indexOf(month) !== 0) {
+      return;
+    }
+    if (String(row.type) === 'Income') {
+      incomeByDate[date] = (incomeByDate[date] || 0) + toNumber_(row.amount);
+    } else if (String(row.type) === 'Expense') {
+      expenseByDate[date] = (expenseByDate[date] || 0) + toNumber_(row.amount);
+    }
+  });
+
+  return dates.map(function (date) {
+    return {
+      date: date,
+      label: date.slice(8),
+      income: Math.round((incomeByDate[date] || 0) * 100) / 100,
+      expenses: Math.round((expenseByDate[date] || 0) * 100) / 100
+    };
+  });
 }
 
 function buildExpenseBreakdown_(rows) {

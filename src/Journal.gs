@@ -165,9 +165,17 @@ function buildJournalOverview_(entries, month) {
   });
 
   var days = {};
+  var moodsByDate = {};
   entries.forEach(function (entry) {
     moodCounts[entry.mood] = (moodCounts[entry.mood] || 0) + 1;
     days[entry.date] = (days[entry.date] || 0) + 1;
+    var current = moodsByDate[entry.date];
+    if (!current || String(entry.updated_at || entry.created_at || '') >= String(current.stamp || '')) {
+      moodsByDate[entry.date] = {
+        mood: entry.mood || 'Neutral',
+        stamp: entry.updated_at || entry.created_at || ''
+      };
+    }
   });
 
   return {
@@ -180,7 +188,8 @@ function buildJournalOverview_(entries, month) {
     days: monthDates_(month).map(function (date) {
       return {
         date: date,
-        count: days[date] || 0
+        count: days[date] || 0,
+        mood: moodsByDate[date] ? moodsByDate[date].mood : ''
       };
     })
   };

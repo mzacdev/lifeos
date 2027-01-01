@@ -6,7 +6,7 @@
   <button class="primary-button" id="newHabitButton" type="button">New habit</button>
 </div>
 
-<div class="card filters compact-filters">
+<div class="filters compact-filters filter-bar">
   <label>
     Month
     <input type="month" id="habitMonth" />
@@ -17,34 +17,45 @@
   </label>
 </div>
 
-<div class="card">
+<div class="panel">
   <div class="card-heading">
     <div>
       <h2>Today</h2>
       <p class="card-kicker">Mark habits complete without leaving this page</p>
     </div>
   </div>
+  <div id="habitTodaySummary"></div>
   <div id="habitsList" class="stack"></div>
 </div>
 
-<div class="card">
+<div class="panel">
   <div class="card-heading">
     <div>
-      <h2>Weekly overview</h2>
-      <p class="card-kicker">Scroll sideways on smaller screens to keep the week intact</p>
+      <h2>Weekly consistency</h2>
+      <p class="card-kicker">Toggle a day to update that habit log. Scroll sideways on smaller screens.</p>
     </div>
   </div>
   <div id="habitWeek" class="week-grid"></div>
 </div>
 
-<div class="card">
+<div class="panel">
   <div class="card-heading">
     <div>
-      <h2>Monthly calendar</h2>
-      <p class="card-kicker">Completion counts for the selected month</p>
+      <h2>Monthly consistency</h2>
+      <p class="card-kicker">Darker days mean more habits completed</p>
     </div>
   </div>
-  <div id="habitMonthCalendar" class="month-grid"></div>
+  <div id="habitMonthCalendar" class="month-calendar"></div>
+</div>
+
+<div class="panel">
+  <div class="card-heading">
+    <div>
+      <h2>Habit streaks</h2>
+      <p class="card-kicker">Each row is one habit across the selected month. Scroll sideways on smaller screens.</p>
+    </div>
+  </div>
+  <div id="habitMonthHeat" class="habit-heat"></div>
 </div>
 
 <div class="modal hidden" id="habitModal" role="dialog" aria-modal="true" aria-labelledby="habitModalTitle">

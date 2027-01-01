@@ -6,10 +6,10 @@
   <button class="primary-button" id="newJournalButton" type="button">New entry</button>
 </div>
 
-<div class="card filters compact-filters">
+<div class="filters compact-filters filter-bar">
   <label>
     Search
-    <input type="search" id="journalSearch" placeholder="Search title, content, or mood" />
+    <input type="search" id="journalSearch" placeholder="Search title, content, or mood" enterkeyhint="search" autocomplete="off" />
   </label>
   <label>
     Mood
@@ -33,30 +33,30 @@
   </label>
 </div>
 
-<div class="stats-grid" id="journalOverview"></div>
-
 <div class="two-col">
-  <article class="card">
+  <article class="panel">
     <div class="card-heading">
       <div>
-        <h2>Mood overview</h2>
+        <h2>Mood calendar</h2>
+        <p class="card-kicker" id="journalOverview">Days written this month, coloured by the latest mood</p>
+      </div>
+    </div>
+    <div id="journalMonthCalendar" class="month-calendar"></div>
+    <div id="journalDayFilter" class="journal-day-filter hidden"></div>
+    <div id="journalMoodLegend" class="mood-legend"></div>
+  </article>
+  <article class="panel">
+    <div class="card-heading">
+      <div>
+        <h2>Mood distribution</h2>
         <p class="card-kicker">Counts from this month's journal entries</p>
       </div>
     </div>
     <div id="journalMoodChart" class="chart"></div>
   </article>
-  <article class="card">
-    <div class="card-heading">
-      <div>
-        <h2>Monthly calendar</h2>
-        <p class="card-kicker">Days with at least one entry</p>
-      </div>
-    </div>
-    <div id="journalMonthCalendar" class="month-grid"></div>
-  </article>
 </div>
 
-<div class="card">
+<div class="panel">
   <div class="card-heading">
     <div>
       <h2>Entries</h2>
@@ -76,7 +76,7 @@
           Date
           <input type="date" id="journalDate" required />
         </label>
-        <label>
+        <label class="mood-field">
           Mood
           <select id="journalMood">
             <option>Happy</option>
@@ -86,15 +86,23 @@
             <option>Stressed</option>
             <option>Motivated</option>
           </select>
+          <div class="mood-picker" id="journalMoodPicker" role="group" aria-label="Mood">
+            <button class="mood-chip" type="button" data-mood="Happy">Happy</button>
+            <button class="mood-chip" type="button" data-mood="Productive">Productive</button>
+            <button class="mood-chip is-active" type="button" data-mood="Neutral">Neutral</button>
+            <button class="mood-chip" type="button" data-mood="Tired">Tired</button>
+            <button class="mood-chip" type="button" data-mood="Stressed">Stressed</button>
+            <button class="mood-chip" type="button" data-mood="Motivated">Motivated</button>
+          </div>
         </label>
       </div>
       <label>
         Title
-        <input type="text" id="journalTitle" maxlength="120" required />
+        <input type="text" id="journalTitle" maxlength="120" required autocomplete="off" enterkeyhint="next" />
       </label>
       <label>
         Content
-        <textarea id="journalContent" rows="8" maxlength="8000" required></textarea>
+        <textarea id="journalContent" rows="8" maxlength="8000" required enterkeyhint="done"></textarea>
       </label>
       <div class="modal-actions">
         <button class="ghost-button" type="button" id="cancelJournalButton">Cancel</button>

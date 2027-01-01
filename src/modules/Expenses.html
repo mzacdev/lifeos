@@ -6,14 +6,14 @@
   <button class="primary-button" id="newExpenseButton" type="button">New transaction</button>
 </div>
 
-<div class="card filters compact-filters">
+<div class="filters compact-filters filter-bar">
   <label>
     Month
     <input type="month" id="expenseMonth" />
   </label>
   <label>
     Search
-    <input type="search" id="expenseSearch" placeholder="Search description or category" />
+    <input type="search" id="expenseSearch" placeholder="Search description or category" enterkeyhint="search" autocomplete="off" />
   </label>
   <label>
     Type
@@ -39,10 +39,18 @@
   </label>
 </div>
 
-<div class="stats-grid" id="expenseSummary"></div>
+<div class="panel">
+  <div class="card-heading">
+    <div>
+      <h2>Cash flow</h2>
+      <p class="card-kicker">Income, spending, and balance from this month's records</p>
+    </div>
+  </div>
+  <div id="expenseSummary" class="cashflow"></div>
+</div>
 
 <div class="two-col">
-  <article class="card">
+  <article class="panel">
     <div class="card-heading">
       <div>
         <h2>Income vs expenses</h2>
@@ -50,8 +58,10 @@
       </div>
     </div>
     <div id="expenseCompareChart" class="chart"></div>
+    <h3 class="subhead">Daily movement</h3>
+    <div id="expenseTrendChart" class="trend-chart"></div>
   </article>
-  <article class="card">
+  <article class="panel">
     <div class="card-heading">
       <div>
         <h2>Expense breakdown</h2>
@@ -62,14 +72,14 @@
   </article>
 </div>
 
-<div class="card">
+<div class="panel">
   <div class="card-heading">
     <div>
       <h2>Transactions</h2>
       <p class="card-kicker">Edit or delete entries stored in Google Sheets</p>
     </div>
   </div>
-  <div id="expensesList" class="stack"></div>
+  <div id="expensesList" class="ledger"></div>
 </div>
 
 <div class="modal hidden" id="expenseModal" role="dialog" aria-modal="true" aria-labelledby="expenseModalTitle">
@@ -87,7 +97,7 @@
         </label>
         <label>
           Amount (RM)
-          <input type="number" id="expenseAmount" min="0.01" step="0.01" required />
+          <input type="number" id="expenseAmount" min="0.01" step="0.01" inputmode="decimal" required />
         </label>
         <label>
           Date

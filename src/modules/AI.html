@@ -5,37 +5,39 @@
   </div>
 </div>
 
-<div class="card">
-  <div class="card-heading">
-    <div>
-      <h2>Ask LifeOS</h2>
-      <p class="card-kicker">Answers stay read-only and use your current database</p>
+<div class="ai-layout">
+  <article class="panel ai-composer">
+    <div class="card-heading">
+      <div>
+        <h2>Ask LifeOS</h2>
+        <p class="card-kicker">Answers stay read-only and use your current database</p>
+      </div>
     </div>
-  </div>
-  <div class="prompt-row" id="aiPromptRow">
-    <button class="small-button" type="button" data-prompt="Help me prioritize today's tasks.">Prioritize today</button>
-    <button class="small-button" type="button" data-prompt="Analyze my expenses this month.">Analyze expenses</button>
-    <button class="small-button" type="button" data-prompt="Which habits have I consistently missed?">Missed habits</button>
-    <button class="small-button" type="button" data-prompt="Give me a productivity summary for this week.">Weekly summary</button>
-    <button class="small-button" type="button" data-prompt="Help me plan tomorrow based on my pending tasks.">Plan tomorrow</button>
-  </div>
-  <form id="aiForm" class="form-grid">
-    <label>
-      Ask LifeOS
-      <textarea id="aiPrompt" rows="4" maxlength="2000" placeholder="Ask about your tasks, habits, expenses, or journal." required></textarea>
-    </label>
-    <div class="modal-actions">
-      <button class="primary-button" type="submit">Ask assistant</button>
+    <div class="prompt-row" id="aiPromptRow">
+      <button class="small-button" type="button" data-prompt="Help me prioritize today's tasks.">Prioritize today</button>
+      <button class="small-button" type="button" data-prompt="Analyze my expenses this month.">Analyze expenses</button>
+      <button class="small-button" type="button" data-prompt="Which habits have I consistently missed?">Missed habits</button>
+      <button class="small-button" type="button" data-prompt="Give me a productivity summary for this week.">Weekly summary</button>
+      <button class="small-button" type="button" data-prompt="Help me plan tomorrow based on my pending tasks.">Plan tomorrow</button>
     </div>
-  </form>
-</div>
+    <form id="aiForm" class="form-grid">
+      <label>
+        Ask LifeOS
+        <textarea id="aiPrompt" rows="6" maxlength="2000" placeholder="Ask about your tasks, habits, expenses, or journal." required enterkeyhint="send"></textarea>
+      </label>
+      <div class="modal-actions">
+        <button class="primary-button" type="submit">Ask assistant</button>
+      </div>
+    </form>
+  </article>
 
-<div class="card">
-  <div class="card-heading">
-    <div>
-      <h2>Response</h2>
-      <p class="card-kicker">Gemini replies appear here after each question</p>
+  <article class="panel insight-card ai-thread">
+    <div class="card-heading">
+      <div>
+        <h2>Response</h2>
+        <p class="card-kicker">Gemini replies appear here after each question</p>
+      </div>
     </div>
-  </div>
-  <div id="aiAnswer" class="journal-content empty">Ask a question to get a response based on your LifeOS data.</div>
+    <div id="aiAnswer" class="journal-content empty">Ask a question to get a response based on your LifeOS data.</div>
+  </article>
 </div>
