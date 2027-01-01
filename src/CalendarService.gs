@@ -1,0 +1,254 @@
+function getCalendarData(filters) {
+  try {
+    assertAuthorized_();
+    initializeDatabase_();
+    requireService_(probeCalendar_, 'Calendar');
+
+    filters = filters || {};
+    var startDate = normalizeIsoDate_(filters.startDate) || today_();
+    var endDate = normalizeIsoDate_(filters.endDate) || shiftDate_(today_(), 7);
+    if (!isIsoDate_(startDate) || !isIsoDate_(endDate)) {
+      throw new Error('Calendar dates must use YYYY-MM-DD.');
+    }
+    if (endDate < startDate) {
+      throw new Error('Calendar end date must be on or after the start date.');
+    }
+
+    var events = listCalendarEvents_(startDate, endDate);
+    var todayEvents = events.filter(function (event) {
+      return event.date === today_() || event.end_date === today_() || (event.date <= today_() && event.end_date >= today_());
+    });
+
+    return ok_('Calendar loaded.', {
+      today: today_(),
+      startDate: startDate,
+      endDate: endDate,
+      calendarName: CalendarApp.getDefaultCalendar().getName(),
+      events: events,
+      todayEvents: todayEvents
+    });
+  } catch (error) {
+    return handleError_(mapIntegrationError_(error, 'Calendar'));
+  }
+}
+
+function createCalendarEvent(payload) {
+  try {
+    assertAuthorized_();
+    var event = withLock_(function () {
+      initializeDatabase_();
+      requireService_(probeCalendar_, 'Calendar');
+      var data = validateCalendarPayload_(payload, false);
+      return decorateCalendarEvent_(writeCalendarEvent_(null, data));
+    });
+    return ok_('Calendar event created.', event);
+  } catch (error) {
+    return handleError_(mapIntegrationError_(error, 'Calendar'));
+  }
+}
+
+function updateCalendarEvent(payload) {
+  try {
+    assertAuthorized_();
+    var event = withLock_(function () {
+      initializeDatabase_();
+      requireService_(probeCalendar_, 'Calendar');
+      var data = validateCalendarPayload_(payload, true);
+      var existing = findCalendarEvent_(data.event_id);
+      if (!existing) {
+        throw new Error('Calendar event not found.');
+      }
+      return decorateCalendarEvent_(writeCalendarEvent_(existing, data));
+    });
+    return ok_('Calendar event updated.', event);
+  } catch (error) {
+    return handleError_(mapIntegrationError_(error, 'Calendar'));
+  }
+}
+
+function syncTaskDeadline(taskId) {
+  try {
+    assertAuthorized_();
+    var result = withLock_(function () {
+      initializeDatabase_();
+      requireService_(probeCalendar_, 'Calendar');
+
+      var id = sanitizeText_(taskId, 80);
+      if (!id) {
+        throw new Error('Task ID is required.');
+      }
+
+      var task = findRecordById_(SHEETS.TASKS, 'task_id', id);
+      if (!task) {
+        throw new Error('Task not found.');
+      }
+
+      var dueDate = normalizeIsoDate_(task.due_date);
+      if (!dueDate) {
+        throw new Error('Set a deadline before adding this task to Calendar.');
+      }
+
+      var title = 'Task: ' + sanitizeText_(task.title, 120);
+      var description = [
+        sanitizeText_(task.description, 2000),
+        'LifeOS task ' + id,
+        'Priority: ' + (task.priority || 'Medium'),
+        'Status: ' + (task.status || 'Pending')
+      ].filter(function (line) {
+        return Boolean(line);
+      }).join('\n');
+
+      var existing = findCalendarEvent_(task.calendar_event_id);
+      var calendarEvent = writeCalendarEvent_(existing, {
+        title: title,
+        description: description,
+        date: dueDate,
+        start_time: '',
+        end_time: '',
+        all_day: true
+      });
+
+      var updated = updateRecordById_(SHEETS.TASKS, 'task_id', id, {
+        calendar_event_id: calendarEvent.getId(),
+        updated_at: nowIso_()
+      });
+
+      return {
+        task: decorateTask_(updated),
+        event: decorateCalendarEvent_(calendarEvent)
+      };
+    });
+
+    return ok_(result.task.calendar_event_id ? 'Task deadline synced to Calendar.' : 'Task added to Calendar.', result);
+  } catch (error) {
+    return handleError_(mapIntegrationError_(error, 'Calendar'));
+  }
+}
+
+function listCalendarEvents_(startDate, endDate) {
+  var calendar = CalendarApp.getDefaultCalendar();
+  var events = calendar.getEvents(startOfDay_(startDate), startOfNextDay_(endDate));
+  return events.map(decorateCalendarEvent_).sort(function (a, b) {
+    return String(a.date + a.start_time).localeCompare(String(b.date + b.start_time));
+  });
+}
+
+function getTodayCalendarEventsSafe_() {
+  try {
+    requireService_(probeCalendar_, 'Calendar');
+    return {
+      available: true,
+      events: listCalendarEvents_(today_(), today_()),
+      message: ''
+    };
+  } catch (error) {
+    return {
+      available: false,
+      events: [],
+      message: integrationErrorMessage_(error, 'Calendar')
+    };
+  }
+}
+
+function findCalendarEvent_(eventId) {
+  var id = sanitizeText_(eventId, 200);
+  if (!id) {
+    return null;
+  }
+  try {
+    return CalendarApp.getEventById(id);
+  } catch (error) {
+    return null;
+  }
+}
+
+function writeCalendarEvent_(existing, data) {
+  var calendar = CalendarApp.getDefaultCalendar();
+  var event = existing;
+
+  if (!event) {
+    if (data.all_day) {
+      event = calendar.createAllDayEvent(data.title, parseIsoDate_(data.date), {
+        description: data.description
+      });
+    } else {
+      event = calendar.createEvent(
+        data.title,
+        parseDateTime_(data.date, data.start_time),
+        parseDateTime_(data.date, data.end_time),
+        { description: data.description }
+      );
+    }
+    return event;
+  }
+
+  event.setTitle(data.title);
+  event.setDescription(data.description || '');
+  if (data.all_day) {
+    event.setAllDayDate(parseIsoDate_(data.date));
+  } else {
+    event.setTime(parseDateTime_(data.date, data.start_time), parseDateTime_(data.date, data.end_time));
+  }
+  return event;
+}
+
+function validateCalendarPayload_(payload, requireId) {
+  payload = payload || {};
+  var eventId = sanitizeText_(payload.event_id, 200);
+  var title = sanitizeText_(payload.title, 120);
+  var description = sanitizeText_(payload.description, 2000);
+  var date = normalizeIsoDate_(payload.date);
+  var startTime = parseTimeHm_(payload.start_time);
+  var endTime = parseTimeHm_(payload.end_time);
+  var allDay = !startTime && !endTime;
+
+  if (requireId && !eventId) {
+    throw new Error('Calendar event ID is required.');
+  }
+  if (!title) {
+    throw new Error('Event title is required.');
+  }
+  if (!isIsoDate_(date)) {
+    throw new Error('Event date must use YYYY-MM-DD.');
+  }
+  if ((startTime && !endTime) || (!startTime && endTime)) {
+    throw new Error('Timed events need both a start time and an end time.');
+  }
+  if (startTime && endTime && endTime <= startTime) {
+    throw new Error('End time must be after the start time.');
+  }
+
+  return {
+    event_id: eventId,
+    title: title,
+    description: description,
+    date: date,
+    start_time: startTime,
+    end_time: endTime,
+    all_day: allDay
+  };
+}
+
+function decorateCalendarEvent_(event) {
+  var allDay = event.isAllDayEvent();
+  var start = event.getStartTime();
+  var end = event.getEndTime();
+  var startDate = formatDate_(start);
+  var endDate = formatDate_(end);
+
+  if (allDay && endDate && endDate > startDate) {
+    endDate = shiftDate_(endDate, -1);
+  }
+
+  return {
+    event_id: event.getId(),
+    title: event.getTitle() || 'Untitled event',
+    description: event.getDescription() || '',
+    date: startDate,
+    end_date: endDate || startDate,
+    start_time: allDay ? '' : formatTime_(start),
+    end_time: allDay ? '' : formatTime_(end),
+    all_day: allDay,
+    location: event.getLocation() || ''
+  };
+}

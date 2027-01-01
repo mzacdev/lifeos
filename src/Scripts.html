@@ -6,7 +6,10 @@
     habits: null,
     expenses: null,
     journal: null,
-    confirmAction: null
+    calendar: null,
+    settings: null,
+    confirmAction: null,
+    deferredInstallPrompt: null
   };
 
   const titles = {
@@ -15,7 +18,9 @@
     habits: ['Habits', 'Track consistency over time.'],
     expenses: ['Expenses', 'See where your money goes.'],
     journal: ['Journal', 'Reflect on the day.'],
-    ai: ['AI Assistant', 'Ask LifeOS about your real data.']
+    calendar: ['Calendar', 'See today and keep deadlines in view.'],
+    ai: ['AI Assistant', 'Ask LifeOS about your real data.'],
+    settings: ['Settings', 'Optional Google integrations and backups.']
   };
 
   document.addEventListener('DOMContentLoaded', () => {
@@ -32,11 +37,14 @@
       document.getElementById('sidebar').classList.toggle('open');
     });
     document.getElementById('refreshButton').addEventListener('click', () => loadCurrentView());
+    bindHomeScreenUi();
     document.getElementById('applyFilters').addEventListener('click', () => loadDashboard());
     bindTaskUi();
     bindHabitUi();
     bindExpenseUi();
     bindJournalUi();
+    bindCalendarUi();
+    bindSettingsUi();
     bindAiUi();
     document.getElementById('confirmCancel').addEventListener('click', closeConfirm);
     document.getElementById('confirmOk').addEventListener('click', () => {
@@ -90,6 +98,91 @@
     document.getElementById('journalList').addEventListener('click', onJournalListClick);
   }
 
+  function bindHomeScreenUi() {
+    window.addEventListener('beforeinstallprompt', (event) => {
+      event.preventDefault();
+      state.deferredInstallPrompt = event;
+      updateHomeScreenButton();
+    });
+    window.addEventListener('appinstalled', () => {
+      state.deferredInstallPrompt = null;
+      updateHomeScreenButton();
+    });
+    window.addEventListener('resize', updateHomeScreenButton);
+    document.getElementById('addHomeButton').addEventListener('click', addToHomeScreen);
+    document.getElementById('homeScreenClose').addEventListener('click', closeHomeScreenModal);
+    document.getElementById('homeScreenModal').addEventListener('click', (event) => {
+      if (event.target.id === 'homeScreenModal') closeHomeScreenModal();
+    });
+    updateHomeScreenButton();
+  }
+
+  function isStandaloneDisplay() {
+    return window.matchMedia('(display-mode: standalone)').matches
+      || window.matchMedia('(display-mode: fullscreen)').matches
+      || window.navigator.standalone === true;
+  }
+
+  function isMobileClient() {
+    const mobileUa = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+    const narrowScreen = window.matchMedia('(max-width: 760px)').matches;
+    return mobileUa || narrowScreen;
+  }
+
+  function updateHomeScreenButton() {
+    const button = document.getElementById('addHomeButton');
+    const shouldShow = isMobileClient() && !isStandaloneDisplay();
+    button.classList.toggle('hidden', !shouldShow);
+  }
+
+  async function addToHomeScreen() {
+    if (state.deferredInstallPrompt) {
+      state.deferredInstallPrompt.prompt();
+      try {
+        await state.deferredInstallPrompt.userChoice;
+      } catch (error) {
+        // The browser already handled the install prompt.
+      }
+      state.deferredInstallPrompt = null;
+      updateHomeScreenButton();
+      return;
+    }
+    openHomeScreenModal();
+  }
+
+  function homeScreenSteps() {
+    const ua = navigator.userAgent;
+    if (/iPhone|iPad|iPod/i.test(ua)) {
+      return [
+        'Tap the Share button in Safari.',
+        'Tap Add to Home Screen.',
+        'Tap Add.'
+      ];
+    }
+    if (/Android/i.test(ua)) {
+      return [
+        'Tap the browser menu (three dots).',
+        'Tap Add to Home screen or Install app.',
+        'Confirm Add.'
+      ];
+    }
+    return [
+      'Open this page in Chrome on your phone.',
+      'Tap the browser menu (three dots).',
+      'Tap Add to Home screen or Install app, then confirm.'
+    ];
+  }
+
+  function openHomeScreenModal() {
+    const list = document.getElementById('homeScreenSteps');
+    list.innerHTML = homeScreenSteps().map((step) => '<li>' + escapeHtml(step) + '</li>').join('');
+    document.getElementById('homeScreenModal').classList.remove('hidden');
+  }
+
+  function closeHomeScreenModal() {
+    document.getElementById('homeScreenModal').classList.add('hidden');
+  }
+
   function setDefaultFilters() {
     const today = new Date();
     const start = new Date(today.getFullYear(), today.getMonth(), 1);
@@ -99,6 +192,10 @@
     document.getElementById('habitMonth').value = monthValue;
     document.getElementById('expenseMonth').value = monthValue;
     document.getElementById('journalMonth').value = monthValue;
+    document.getElementById('calendarStart').value = toInputDate(today);
+    const upcomingEnd = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 7);
+    document.getElementById('calendarEnd').value = toInputDate(upcomingEnd);
+    document.getElementById('reportMonth').value = monthValue;
   }
 
   function toInputDate(date) {
@@ -165,6 +262,14 @@
       loadJournal();
       return;
     }
+    if (state.view === 'calendar') {
+      loadCalendar();
+      return;
+    }
+    if (state.view === 'settings') {
+      loadSettings();
+      return;
+    }
     if (state.view === 'ai') loadGeminiStatus();
   }
 
@@ -183,6 +288,7 @@
         }
         state.dashboard = result.data;
         renderDashboard(result.data);
+        loadTodayCalendar();
       })
       .withFailureHandler((error) => {
         setLoading(false);
@@ -216,6 +322,23 @@
     renderList('activityList', data.recentActivities, (item) => {
       return '<div class="list-item"><span>' + escapeHtml(item.title || '') + '</span><span class="muted">' + escapeHtml(item.type || '') + '</span></div>';
     }, 'No recent activity yet.');
+  }
+
+  function loadTodayCalendar() {
+    const target = document.getElementById('todayCalendarList');
+    target.innerHTML = '<div class="empty">Loading today\'s events...</div>';
+    google.script.run
+      .withSuccessHandler((result) => {
+        if (!result || !result.success) {
+          target.innerHTML = '<div class="empty">' + escapeHtml((result && result.message) || 'Calendar is unavailable.') + '</div>';
+          return;
+        }
+        renderEventList('todayCalendarList', result.data.todayEvents || [], 'No events today.');
+      })
+      .withFailureHandler((error) => {
+        target.innerHTML = '<div class="empty">' + escapeHtml(error.message || 'Calendar is unavailable.') + '</div>';
+      })
+      .getCalendarData({});
   }
 
   function renderChart(elementId, rows, currency) {
@@ -300,9 +423,10 @@
             '</div>' +
           '</div>' +
           '<div class="muted">' + escapeHtml(task.description || 'No description') + '</div>' +
-          '<div class="task-meta muted">Deadline: ' + escapeHtml(task.due_date || 'None') + '</div>' +
+          '<div class="task-meta muted">Deadline: ' + escapeHtml(task.due_date || 'None') + (task.calendar_event_id ? ' · On Calendar' : '') + '</div>' +
           '<div class="task-actions">' +
             (task.status !== 'Completed' ? '<button class="small-button" data-action="complete" type="button">Complete</button>' : '') +
+            (task.due_date ? '<button class="small-button" data-action="calendar" type="button">' + (task.calendar_event_id ? 'Update Calendar' : 'Add to Calendar') + '</button>' : '') +
             '<button class="small-button" data-action="edit" type="button">Edit</button>' +
             '<button class="small-button" data-action="priority" type="button">Cycle priority</button>' +
             '<button class="small-button" data-action="delete" type="button">Delete</button>' +
@@ -324,6 +448,9 @@
     }
     if (button.dataset.action === 'complete') {
       runTaskAction('completeTask', task.task_id, 'Task marked as completed.');
+    }
+    if (button.dataset.action === 'calendar') {
+      runTaskAction('syncTaskDeadline', task.task_id, 'Task deadline synced to Calendar.');
     }
     if (button.dataset.action === 'priority') {
       const next = task.priority === 'Low' ? 'Medium' : task.priority === 'Medium' ? 'High' : 'Low';
@@ -761,6 +888,267 @@
   function closeConfirm() {
     state.confirmAction = null;
     document.getElementById('confirmModal').classList.add('hidden');
+  }
+
+  function bindCalendarUi() {
+    document.getElementById('newEventButton').addEventListener('click', () => openEventModal());
+    document.getElementById('cancelEventButton').addEventListener('click', closeEventModal);
+    document.getElementById('eventForm').addEventListener('submit', saveEvent);
+    document.getElementById('applyCalendarFilters').addEventListener('click', loadCalendar);
+    document.getElementById('calendarTodayList').addEventListener('click', onCalendarListClick);
+    document.getElementById('calendarUpcomingList').addEventListener('click', onCalendarListClick);
+  }
+
+  function bindSettingsUi() {
+    document.getElementById('backupNowButton').addEventListener('click', () => {
+      runServer('backupDatabase', [], loadSettings);
+    });
+    document.getElementById('exportReportButton').addEventListener('click', () => {
+      runServer('exportMonthlyReport', [{ month: document.getElementById('reportMonth').value }], loadSettings);
+    });
+    document.getElementById('sendSummaryButton').addEventListener('click', () => {
+      runServer('sendProductivitySummary', [], null);
+    });
+    document.getElementById('sendRemindersButton').addEventListener('click', () => {
+      runServer('sendSelectedReminders', [], null);
+    });
+    document.getElementById('sendWeeklyButton').addEventListener('click', () => {
+      runServer('sendWeeklyReport', [], null);
+    });
+    document.getElementById('notificationForm').addEventListener('submit', saveNotificationSettings);
+  }
+
+  function loadCalendar() {
+    setLoading(true);
+    google.script.run
+      .withSuccessHandler((result) => {
+        setLoading(false);
+        if (!result || !result.success) {
+          const message = (result && result.message) || 'Unable to load Calendar.';
+          document.getElementById('calendarStatus').textContent = message;
+          document.getElementById('calendarTodayList').innerHTML = '<div class="empty">' + escapeHtml(message) + '</div>';
+          document.getElementById('calendarUpcomingList').innerHTML = '<div class="empty">' + escapeHtml(message) + '</div>';
+          return;
+        }
+        state.calendar = result.data;
+        renderCalendar(result.data);
+      })
+      .withFailureHandler((error) => {
+        setLoading(false);
+        const message = error.message || 'Unable to load Calendar.';
+        document.getElementById('calendarStatus').textContent = message;
+        document.getElementById('calendarTodayList').innerHTML = '<div class="empty">' + escapeHtml(message) + '</div>';
+        document.getElementById('calendarUpcomingList').innerHTML = '<div class="empty">' + escapeHtml(message) + '</div>';
+      })
+      .getCalendarData({
+        startDate: document.getElementById('calendarStart').value,
+        endDate: document.getElementById('calendarEnd').value
+      });
+  }
+
+  function renderCalendar(data) {
+    document.getElementById('calendarStatus').textContent = (data.calendarName || 'Default calendar') + ' · ' + data.startDate + ' to ' + data.endDate;
+    const events = data.events || [];
+    const todayEvents = events.filter((event) => event.date === data.today || (event.date <= data.today && event.end_date >= data.today));
+    const upcoming = events.filter((event) => todayEvents.indexOf(event) === -1);
+    renderEventList('calendarTodayList', todayEvents, 'No events today.', true);
+    renderEventList('calendarUpcomingList', upcoming, 'No upcoming events in this range.', true);
+  }
+
+  function renderEventList(elementId, events, emptyText, editable) {
+    const target = document.getElementById(elementId);
+    if (!events || !events.length) {
+      target.innerHTML = '<div class="empty">' + escapeHtml(emptyText) + '</div>';
+      return;
+    }
+    target.innerHTML = events.map((event) => {
+      const when = event.all_day
+        ? (event.date + (event.end_date && event.end_date !== event.date ? ' to ' + event.end_date : '') + ' · All day')
+        : (event.date + ' · ' + event.start_time + '-' + event.end_time);
+      return (
+        '<article class="event-item" data-id="' + escapeHtml(event.event_id) + '">' +
+          '<div class="task-top">' +
+            '<div class="task-title">' + escapeHtml(event.title || 'Untitled event') + '</div>' +
+            '<span class="muted">' + escapeHtml(when) + '</span>' +
+          '</div>' +
+          (event.description ? '<div class="muted">' + escapeHtml(event.description) + '</div>' : '') +
+          (editable ? '<div class="task-actions"><button class="small-button" data-action="edit" type="button">Edit</button></div>' : '') +
+        '</article>'
+      );
+    }).join('');
+  }
+
+  function onCalendarListClick(event) {
+    const button = event.target.closest('button[data-action]');
+    if (!button) return;
+    const item = button.closest('.event-item');
+    const match = ((state.calendar && state.calendar.events) || []).find((entry) => entry.event_id === item.dataset.id);
+    if (match && button.dataset.action === 'edit') openEventModal(match);
+  }
+
+  function openEventModal(entry) {
+    document.getElementById('eventModalTitle').textContent = entry ? 'Edit event' : 'New event';
+    document.getElementById('eventId').value = entry ? entry.event_id : '';
+    document.getElementById('eventTitle').value = entry ? entry.title : '';
+    document.getElementById('eventDescription').value = entry ? entry.description : '';
+    document.getElementById('eventDate').value = entry ? entry.date : todayInput();
+    document.getElementById('eventStartTime').value = entry && !entry.all_day ? entry.start_time : '';
+    document.getElementById('eventEndTime').value = entry && !entry.all_day ? entry.end_time : '';
+    document.getElementById('eventModal').classList.remove('hidden');
+    document.getElementById('eventTitle').focus();
+  }
+
+  function closeEventModal() {
+    document.getElementById('eventModal').classList.add('hidden');
+  }
+
+  function saveEvent(event) {
+    event.preventDefault();
+    const payload = {
+      event_id: document.getElementById('eventId').value,
+      title: document.getElementById('eventTitle').value,
+      description: document.getElementById('eventDescription').value,
+      date: document.getElementById('eventDate').value,
+      start_time: document.getElementById('eventStartTime').value,
+      end_time: document.getElementById('eventEndTime').value
+    };
+    runServer(payload.event_id ? 'updateCalendarEvent' : 'createCalendarEvent', [payload], () => {
+      closeEventModal();
+      loadCalendar();
+    });
+  }
+
+  function loadSettings() {
+    setLoading(true);
+    google.script.run
+      .withSuccessHandler((statusResult) => {
+        google.script.run
+          .withSuccessHandler((driveResult) => {
+            google.script.run
+              .withSuccessHandler((mailResult) => {
+                setLoading(false);
+                state.settings = {
+                  status: statusResult && statusResult.success ? statusResult.data : { error: (statusResult && statusResult.message) || 'Unable to load integrations.' },
+                  drive: driveResult && driveResult.success ? driveResult.data : { error: (driveResult && driveResult.message) || 'Drive is unavailable.' },
+                  mail: mailResult && mailResult.success ? mailResult.data : { error: (mailResult && mailResult.message) || 'Gmail settings are unavailable.' }
+                };
+                renderSettings(state.settings);
+              })
+              .withFailureHandler((error) => {
+                setLoading(false);
+                renderSettings({
+                  status: statusResult && statusResult.success ? statusResult.data : {},
+                  drive: driveResult && driveResult.success ? driveResult.data : { error: (driveResult && driveResult.message) || 'Drive is unavailable.' },
+                  mail: { error: error.message || 'Gmail settings are unavailable.' }
+                });
+              })
+              .getNotificationSettings();
+          })
+          .withFailureHandler((error) => {
+            setLoading(false);
+            renderSettings({
+              status: statusResult && statusResult.success ? statusResult.data : {},
+              drive: { error: error.message || 'Drive is unavailable.' },
+              mail: { error: 'Gmail settings are unavailable.' }
+            });
+          })
+          .getDriveStatus();
+      })
+      .withFailureHandler((error) => {
+        setLoading(false);
+        renderSettings({
+          status: { error: error.message || 'Unable to load integrations.' },
+          drive: { error: 'Drive is unavailable.' },
+          mail: { error: 'Gmail settings are unavailable.' }
+        });
+      })
+      .getIntegrationStatus();
+  }
+
+  function renderSettings(data) {
+    const status = data.status || {};
+    const drive = data.drive || {};
+    const mail = data.mail || {};
+    const statusTarget = document.getElementById('integrationStatus');
+
+    if (status.error) {
+      statusTarget.innerHTML = '<div class="empty">' + escapeHtml(status.error) + '</div>';
+    } else {
+      const rows = [
+        ['Calendar', status.calendar],
+        ['Drive', status.drive],
+        ['Gmail', status.gmail],
+        ['Triggers', status.triggers]
+      ];
+      statusTarget.innerHTML = rows.map((row) => {
+        const info = row[1] || {};
+        return (
+          '<article class="status-item">' +
+            '<div class="task-top">' +
+              '<div class="task-title">' + escapeHtml(row[0]) + '</div>' +
+              '<span class="' + (info.available ? 'status-ok' : 'status-warn') + '">' + escapeHtml(info.available ? 'Ready' : 'Needs attention') + '</span>' +
+            '</div>' +
+            '<div class="muted">' + escapeHtml(info.message || '') + '</div>' +
+          '</article>'
+        );
+      }).join('');
+    }
+
+    const auth = status.authorization || {};
+    document.getElementById('authorizationNote').textContent = auth.required
+      ? 'Re-authorize LifeOS after the new Google permissions, then refresh this page.'
+      : 'Google permissions look current for this deployment.';
+
+    if (drive.error) {
+      document.getElementById('backupMeta').textContent = drive.error;
+      document.getElementById('backupList').innerHTML = '<div class="empty">' + escapeHtml(drive.error) + '</div>';
+      document.getElementById('reportMeta').textContent = drive.error;
+      document.getElementById('reportList').innerHTML = '<div class="empty">' + escapeHtml(drive.error) + '</div>';
+    } else {
+      document.getElementById('backupMeta').textContent = drive.lastBackupAt ? 'Last backup: ' + drive.lastBackupAt : 'No backup yet.';
+      renderFileList('backupList', drive.backups || [], 'No backups in LifeOS_Backups yet.');
+      document.getElementById('reportMeta').textContent = drive.lastReportMonth ? 'Last report month: ' + drive.lastReportMonth : 'No report exported yet.';
+      renderFileList('reportList', drive.reports || [], 'No monthly reports yet.');
+    }
+
+    if (mail.error) {
+      document.getElementById('gmailRecipient').textContent = mail.error;
+      document.getElementById('scheduleNote').textContent = mail.error;
+    } else {
+      document.getElementById('gmailRecipient').textContent = mail.recipient
+        ? 'Mail is sent only to ' + mail.recipient + '.'
+        : 'Mail is sent only to the LifeOS owner.';
+      document.getElementById('dailyRemindersToggle').checked = Boolean(mail.dailyReminders);
+      document.getElementById('weeklyReportToggle').checked = Boolean(mail.weeklyReport);
+      document.getElementById('scheduleNote').textContent = mail.scheduleNote || '';
+    }
+  }
+
+  function renderFileList(elementId, files, emptyText) {
+    const target = document.getElementById(elementId);
+    if (!files.length) {
+      target.innerHTML = '<div class="empty">' + escapeHtml(emptyText) + '</div>';
+      return;
+    }
+    target.innerHTML = files.map((file) => {
+      return (
+        '<article class="file-item">' +
+          '<div class="task-top">' +
+            '<div class="task-title">' + escapeHtml(file.fileName) + '</div>' +
+            '<span class="muted">' + escapeHtml(file.createdAt || '') + '</span>' +
+          '</div>' +
+          (file.url ? '<a href="' + escapeHtml(file.url) + '" target="_blank" rel="noopener noreferrer">Open in Drive</a>' : '') +
+        '</article>'
+      );
+    }).join('');
+  }
+
+  function saveNotificationSettings(event) {
+    event.preventDefault();
+    runServer('updateNotificationSettings', [{
+      dailyReminders: document.getElementById('dailyRemindersToggle').checked,
+      weeklyReport: document.getElementById('weeklyReportToggle').checked
+    }], loadSettings);
   }
 
   function bindAiUi() {

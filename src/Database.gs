@@ -29,6 +29,12 @@ function initializeDatabase_() {
   upsertSetting_('timezone', APP.TIMEZONE);
   upsertSetting_('currency', APP.CURRENCY);
   upsertSetting_('initialized_at', getSetting_('initialized_at') || nowIso_());
+  if (!getSetting_(SETTINGS_KEYS.GMAIL_DAILY_REMINDERS)) {
+    upsertSetting_(SETTINGS_KEYS.GMAIL_DAILY_REMINDERS, 'false');
+  }
+  if (!getSetting_(SETTINGS_KEYS.GMAIL_WEEKLY_REPORT)) {
+    upsertSetting_(SETTINGS_KEYS.GMAIL_WEEKLY_REPORT, 'false');
+  }
 
   PropertiesService.getScriptProperties().setProperty(APP.PROP_SPREADSHEET_ID, spreadsheet.getId());
 

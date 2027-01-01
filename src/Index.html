@@ -4,6 +4,10 @@
     <base target="_top" />
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#101114" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="<?= appName ?>" />
     <title><?= appName ?></title>
     <?!= include('Styles'); ?>
   </head>
@@ -23,7 +27,9 @@
           <button class="nav-item" data-view="habits">Habits</button>
           <button class="nav-item" data-view="expenses">Expenses</button>
           <button class="nav-item" data-view="journal">Journal</button>
+          <button class="nav-item" data-view="calendar">Calendar</button>
           <button class="nav-item" data-view="ai">AI Assistant</button>
+          <button class="nav-item" data-view="settings">Settings</button>
         </nav>
         <div class="sidebar-footer">
           <span>v<?= version ?></span>
@@ -38,6 +44,7 @@
             <p id="pageSubtitle">Your life, your system.</p>
           </div>
           <div class="topbar-actions">
+            <button class="ghost-button hidden" id="addHomeButton" type="button">Add to Home</button>
             <button class="ghost-button" id="refreshButton">Refresh</button>
           </div>
         </header>
@@ -81,13 +88,20 @@
                 <div id="activityList" class="stack"></div>
               </article>
             </div>
+
+            <article class="card">
+              <h2>Today's calendar</h2>
+              <div id="todayCalendarList" class="stack"></div>
+            </article>
           </section>
 
           <section class="view" id="view-tasks"><?!= include('modules/Tasks'); ?></section>
           <section class="view" id="view-habits"><?!= include('modules/Habits'); ?></section>
           <section class="view" id="view-expenses"><?!= include('modules/Expenses'); ?></section>
           <section class="view" id="view-journal"><?!= include('modules/Journal'); ?></section>
+          <section class="view" id="view-calendar"><?!= include('modules/Calendar'); ?></section>
           <section class="view" id="view-ai"><?!= include('modules/AI'); ?></section>
+          <section class="view" id="view-settings"><?!= include('modules/Settings'); ?></section>
         </main>
       </div>
     </div>
@@ -99,6 +113,17 @@
         <div class="modal-actions">
           <button class="ghost-button" type="button" id="confirmCancel">Cancel</button>
           <button class="danger-button" type="button" id="confirmOk">Confirm</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="modal hidden" id="homeScreenModal" role="dialog" aria-modal="true" aria-labelledby="homeScreenTitle">
+      <div class="modal-card">
+        <h2 id="homeScreenTitle">Add LifeOS to Home screen</h2>
+        <p class="page-copy">Stay signed in with the Google account that owns this app, then add the shortcut from your browser.</p>
+        <ol class="home-screen-steps" id="homeScreenSteps"></ol>
+        <div class="modal-actions">
+          <button class="primary-button" type="button" id="homeScreenClose">Got it</button>
         </div>
       </div>
     </div>

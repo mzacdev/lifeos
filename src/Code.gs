@@ -10,7 +10,11 @@ function doGet() {
     .evaluate()
     .setTitle(APP.NAME)
     .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL)
-    .addMetaTag('viewport', 'width=device-width, initial-scale=1');
+    .addMetaTag('viewport', 'width=device-width, initial-scale=1')
+    .addMetaTag('theme-color', '#101114')
+    .addMetaTag('mobile-web-app-capable', 'yes')
+    .addMetaTag('apple-mobile-web-app-capable', 'yes')
+    .addMetaTag('apple-mobile-web-app-title', APP.NAME);
 }
 
 function bootstrapApp() {

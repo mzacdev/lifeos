@@ -1,0 +1,66 @@
+<div class="module-header">
+  <div>
+    <h2>Google Calendar</h2>
+    <p class="page-copy" id="calendarStatus">Events stay on your default calendar. Task deadlines sync only when you ask.</p>
+  </div>
+  <button class="primary-button" id="newEventButton" type="button">New event</button>
+</div>
+
+<div class="card filters">
+  <label>
+    Start
+    <input type="date" id="calendarStart" />
+  </label>
+  <label>
+    End
+    <input type="date" id="calendarEnd" />
+  </label>
+  <button class="primary-button" id="applyCalendarFilters" type="button">Apply</button>
+</div>
+
+<div class="two-col">
+  <article class="card">
+    <h2>Today</h2>
+    <div id="calendarTodayList" class="stack"></div>
+  </article>
+  <article class="card">
+    <h2>Upcoming</h2>
+    <div id="calendarUpcomingList" class="stack"></div>
+  </article>
+</div>
+
+<div class="modal hidden" id="eventModal" role="dialog" aria-modal="true" aria-labelledby="eventModalTitle">
+  <div class="modal-card">
+    <h2 id="eventModalTitle">New event</h2>
+    <form id="eventForm" class="form-grid">
+      <input type="hidden" id="eventId" />
+      <label>
+        Title
+        <input type="text" id="eventTitle" maxlength="120" required />
+      </label>
+      <label>
+        Description
+        <textarea id="eventDescription" rows="4" maxlength="2000"></textarea>
+      </label>
+      <label>
+        Date
+        <input type="date" id="eventDate" required />
+      </label>
+      <div class="form-row">
+        <label>
+          Start time
+          <input type="time" id="eventStartTime" />
+        </label>
+        <label>
+          End time
+          <input type="time" id="eventEndTime" />
+        </label>
+      </div>
+      <p class="page-copy">Leave times empty for an all-day event.</p>
+      <div class="modal-actions">
+        <button class="ghost-button" type="button" id="cancelEventButton">Cancel</button>
+        <button class="primary-button" type="submit">Save event</button>
+      </div>
+    </form>
+  </div>
+</div>

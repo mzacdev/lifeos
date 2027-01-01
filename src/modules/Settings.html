@@ -1,0 +1,61 @@
+<div class="module-header">
+  <div>
+    <h2>Settings</h2>
+    <p class="page-copy">Calendar, Drive, and Gmail stay optional. Core LifeOS modules keep working if a Google service is unavailable.</p>
+  </div>
+</div>
+
+<div class="card">
+  <h2>Integrations</h2>
+  <div id="integrationStatus" class="stack"></div>
+  <p class="page-copy" id="authorizationNote"></p>
+</div>
+
+<div class="two-col">
+  <article class="card">
+    <h2>Drive backup</h2>
+    <p class="page-copy">Copies LifeOS_Database into LifeOS_Backups. The live spreadsheet is never overwritten.</p>
+    <p class="muted" id="backupMeta">No backup yet.</p>
+    <div class="task-actions">
+      <button class="primary-button" id="backupNowButton" type="button">Backup now</button>
+    </div>
+    <div id="backupList" class="stack"></div>
+  </article>
+  <article class="card">
+    <h2>Monthly report</h2>
+    <p class="page-copy">Exports actual task, habit, finance, and journal figures to LifeOS_Reports.</p>
+    <div class="filters">
+      <label>
+        Month
+        <input type="month" id="reportMonth" />
+      </label>
+      <button class="primary-button" id="exportReportButton" type="button">Export monthly report</button>
+    </div>
+    <p class="muted" id="reportMeta">No report exported yet.</p>
+    <div id="reportList" class="stack"></div>
+  </article>
+</div>
+
+<div class="card">
+  <h2>Gmail notifications</h2>
+  <p class="page-copy" id="gmailRecipient">Mail is sent only to the LifeOS owner.</p>
+  <div class="task-actions">
+    <button class="ghost-button" id="sendSummaryButton" type="button">Send productivity summary</button>
+    <button class="ghost-button" id="sendRemindersButton" type="button">Send selected reminders</button>
+    <button class="ghost-button" id="sendWeeklyButton" type="button">Send weekly report</button>
+  </div>
+  <form id="notificationForm" class="form-grid settings-form">
+    <label class="checkbox-label">
+      <input type="checkbox" id="dailyRemindersToggle" />
+      Daily reminders at 08:00
+    </label>
+    <label class="checkbox-label">
+      <input type="checkbox" id="weeklyReportToggle" />
+      Weekly report on Monday at 08:00
+    </label>
+    <p class="page-copy" id="scheduleNote"></p>
+    <div class="modal-actions">
+      <button class="primary-button" type="submit">Save schedule</button>
+    </div>
+  </form>
+</div>

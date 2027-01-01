@@ -35,9 +35,7 @@ The primary objective is to create a lightweight, responsive, modular, and intel
 
 ## Current Status
 
-Phases 1–3 are implemented in source: foundation, core modules, and the Gemini assistant.
-
-Phase 4 stays optional for later work.
+Phases 1–4 are implemented in source: foundation, core modules, the Gemini assistant, and optional Google Calendar, Drive backup, and Gmail integrations.
 
 Phase 5 quality work has started. CRUD, integrity, error handling, layouts, and security have been reviewed. Known defects and an updated production deployment are still open. See [Section 12](#12-development-roadmap).
 
@@ -108,7 +106,7 @@ The system follows a modular architecture.
                   DRIVE    CALENDAR    EMAIL
 ```
 
-Drive is currently used to locate or create `LifeOS_Database`. Calendar and Gmail remain future integrations.
+Drive locates or creates `LifeOS_Database`, stores timestamped backups in `LifeOS_Backups`, and stores monthly reports in `LifeOS_Reports`. Calendar reads and writes the owner's default calendar. Gmail sends owner-only summaries, reminders, and weekly reports. All three integrations are optional and must not block core Sheets modules.
 
 ## Architectural Requirements
 
@@ -147,6 +145,10 @@ lifeos/
 │   ├── ExpenseTracker.gs
 │   ├── Journal.gs
 │   ├── GeminiService.gs
+│   ├── Integrations.gs
+│   ├── CalendarService.gs
+│   ├── DriveService.gs
+│   ├── GmailService.gs
 │   ├── Index.html
 │   ├── Styles.html
 │   ├── Scripts.html
@@ -155,7 +157,9 @@ lifeos/
 │       ├── Habits.html
 │       ├── Expenses.html
 │       ├── Journal.html
-│       └── AI.html
+│       ├── Calendar.html
+│       ├── AI.html
+│       └── Settings.html
 │
 ├── .clasp.json.example
 ├── .claspignore
@@ -193,6 +197,7 @@ The system creates the following worksheets.
 | status | Pending / In Progress / Completed |
 | created_at | Creation timestamp |
 | updated_at | Last update timestamp |
+| calendar_event_id | Linked Google Calendar event, set only after an explicit sync |
 
 ## 5.2 HABITS
 
@@ -247,7 +252,7 @@ The system creates the following worksheets.
 | key | Configuration key |
 | value | Configuration value |
 
-Current keys include `schema_version`, `timezone`, `currency`, and `initialized_at`.
+Current keys include `schema_version`, `timezone`, `currency`, `initialized_at`, Drive folder ids, last backup/report markers, and Gmail schedule flags. Schema version is `2`.
 
 ## Database Rules
 
@@ -421,6 +426,30 @@ Example prompts:
 
 The assistant is read-only. It returns advice in the UI and does not write records to Sheets.
 
+## Module 7: Calendar, Drive, and Gmail
+
+These integrations are optional. If Calendar, Drive, or Gmail is unavailable, dashboard stats and CRUD still work.
+
+Calendar uses the owner's default calendar.
+
+- Show today's events on the dashboard.
+- Show today and upcoming events on the Calendar page.
+- Create and update events.
+- Add or update a task deadline on Calendar only when the user clicks **Add to Calendar** or **Update Calendar**.
+
+Drive keeps the live `LifeOS_Database` spreadsheet unchanged.
+
+- **Backup now** copies the spreadsheet into `LifeOS_Backups` as `LifeOS_Database_Backup_yyyy-MM-dd_HHmmss`.
+- The newest 10 backups are kept.
+- **Export monthly report** writes actual task, habit, finance, and journal figures to `LifeOS_Reports`.
+- Journal attachments are not part of this phase.
+
+Gmail sends only to the owner address stored as `OWNER_EMAIL`.
+
+- Send a productivity summary, selected reminders, or a weekly report on demand.
+- Optional daily reminders at 08:00 and a Monday 08:00 weekly report can be enabled in Settings.
+- Schedules stay off until they are turned on.
+
 ## Gemini Integration Rules
 
 - Use Gemini API through Google Apps Script backend.
@@ -521,7 +550,7 @@ Do not implement an authentication workaround that exposes the application publi
 
 # 9. Google Services Integration
 
-Future integrations:
+Calendar, Drive backup, and Gmail notifications are implemented. Journal attachments remain later work.
 
 ## Google Calendar
 
@@ -533,12 +562,11 @@ Future integrations:
 
 ## Google Drive
 
-- Store journal attachments.
 - Store exported reports.
 - Backup database information.
 - Export monthly reports.
 
-Current Drive use is limited to finding or creating the `LifeOS_Database` spreadsheet.
+Journal attachments are still deferred.
 
 ## Gmail
 
@@ -546,7 +574,9 @@ Current Drive use is limited to finding or creating the `LifeOS_Database` spread
 - Send selected reminders.
 - Send weekly reports.
 
-All integrations must be optional and should not block the core application.
+All integrations are optional and do not block the core application.
+
+After `clasp push`, re-authorize the Apps Script project so Calendar, Gmail send, and trigger scopes are granted. Until that happens, Settings shows which services still need permission.
 
 ---
 
@@ -618,6 +648,7 @@ Do not expose internal stack traces or credentials to frontend users.
 6. Run `clasp push`.
 7. In Apps Script, deploy as a Web app with **Execute as: Me** and **Who has access: Only myself**.
 8. Open the web app once and confirm `LifeOS_Database` appears in Drive.
+9. After Phase 4, open the Apps Script project, run `authorizeIntegrations`, and approve Calendar, Gmail, and trigger permissions.
 
 ## Script Properties
 
@@ -628,9 +659,11 @@ Set these in Apps Script: Project Settings → Script Properties.
 | `GEMINI_API_KEY` | Gemini API key. Required for the assistant. |
 | `GEMINI_MODEL` | Optional model name. Defaults to `gemini-3.5-flash-lite`. |
 | `LIFEOS_SPREADSHEET_ID` | Set automatically after database initialization. |
-| `OWNER_EMAIL` | Set automatically when Apps Script can read the owner email. |
+| `OWNER_EMAIL` | Set automatically when Apps Script can read the owner email. Used as the only Gmail recipient. |
 
 Never put the Gemini key in frontend files, README, or GitHub.
+
+`src/appsscript.json` requests Sheets, Drive, Calendar, Gmail send, trigger, external request, and email identity scopes.
 
 ## clasp commands
 
@@ -718,9 +751,11 @@ The assistant reads relevant task, habit, expense, and journal summaries on the 
 
 ## Phase 4 – Google Integrations
 
-- [ ] Google Calendar integration.
-- [ ] Google Drive backup.
-- [ ] Gmail notifications.
+- [x] Google Calendar integration.
+- [x] Google Drive backup.
+- [x] Gmail notifications.
+
+Calendar, Drive backup, monthly report export, and Gmail send-now plus optional schedules are in source. Journal attachments stay deferred. After push, re-authorize the web app and confirm the live deployment includes the new scopes.
 
 ## Phase 5 – Quality & Deployment
 
@@ -835,6 +870,7 @@ LifeOS v1.0.0 is considered complete when:
 - Users can record income and expenses.
 - Users can create and manage journal entries.
 - Gemini AI can analyze relevant personal productivity data.
+- Optional Calendar, Drive backup, and Gmail notifications work when authorized.
 - Data persists in Google Sheets.
 - Application access is restricted to the intended user.
 - The application works on desktop and mobile.

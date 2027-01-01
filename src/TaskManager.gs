@@ -27,7 +27,8 @@ function createTask(payload) {
         due_date: data.due_date,
         status: data.status,
         created_at: now,
-        updated_at: now
+        updated_at: now,
+        calendar_event_id: ''
       };
       appendRecord_(SHEETS.TASKS, record);
       return decorateTask_(record);
@@ -183,6 +184,7 @@ function decorateTask_(task) {
     status: status,
     created_at: task.created_at || '',
     updated_at: task.updated_at || '',
+    calendar_event_id: task.calendar_event_id || '',
     overdue: overdue
   };
 }
