@@ -5,14 +5,30 @@
   </div>
 </div>
 
-<div class="ai-layout" data-ai-root>
-  <article class="panel ai-composer">
+<div class="ai-layout ai-chat-layout" data-ai-root>
+  <article class="panel insight-card ai-thread">
     <div class="card-heading">
       <div>
-        <h2>Ask LifeOS</h2>
-        <p class="card-kicker">Questions get advice. Record changes wait for your confirmation.</p>
+        <h2>Conversation</h2>
+        <p class="card-kicker">Your messages appear here. Proposed Sheets changes stay pending until you confirm. Calendar, Drive, and Gmail use the usual form buttons.</p>
       </div>
     </div>
+    <p class="muted ai-reuse-note hidden" data-ai="meta"></p>
+    <div id="aiAnswer" class="ai-chat" data-ai="answer" aria-live="polite">
+      <p class="ai-chat-empty">Ask a question or describe a change to start the conversation.</p>
+    </div>
+    <div id="aiProposal" class="ai-proposal hidden" data-ai="proposal">
+      <p class="ai-proposal-warning hidden" id="aiProposalWarning" data-ai="warning">This proposal deletes or archives records. Confirm only if those changes are correct.</p>
+      <ul id="aiProposalList" class="ai-proposal-list" data-ai="proposalList"></ul>
+    </div>
+  </article>
+
+  <div class="modal-actions ai-proposal-bar hidden" data-ai="proposalActions">
+    <button class="ghost-button" id="aiProposalCancel" data-ai="cancel" type="button">Cancel</button>
+    <button class="primary-button" id="aiProposalConfirm" data-ai="confirm" type="button">Confirm changes</button>
+  </div>
+
+  <article class="panel ai-composer">
     <div class="prompt-row" id="aiPromptRow" data-ai="prompts">
       <button class="small-button" type="button" data-prompt="Help me prioritize today's tasks.">Prioritize today</button>
       <button class="small-button" type="button" data-prompt="Analyze my expenses this month.">Analyze expenses</button>
@@ -22,46 +38,35 @@
       <button class="small-button" type="button" data-prompt="Add a high priority task due tomorrow.">Add task</button>
       <button class="small-button" type="button" data-prompt="Check in my habit for today.">Check in habit</button>
       <button class="small-button" type="button" data-prompt="Log RM12 lunch today.">Log lunch</button>
+      <button class="small-button" type="button" data-google="new-event">New event</button>
+      <button class="small-button" type="button" data-google="calendar">Open Calendar</button>
+      <button class="small-button" type="button" data-google="backup">Backup now</button>
+      <button class="small-button" type="button" data-google="export-report">Export report</button>
+      <button class="small-button" type="button" data-google="send-summary">Send summary</button>
+      <button class="small-button" type="button" data-google="send-reminders">Send reminders</button>
+      <button class="small-button" type="button" data-google="send-weekly">Send weekly report</button>
     </div>
-    <form id="aiForm" class="form-grid" data-ai="form">
+    <form id="aiForm" class="form-grid ai-chat-form" data-ai="form">
       <label>
-        Ask LifeOS
-        <textarea id="aiPrompt" data-ai="prompt" rows="6" maxlength="2000" placeholder="Ask about your data, or say what to add, update, or delete." required enterkeyhint="send"></textarea>
+        <span class="assistant-field-label">Message LifeOS</span>
+        <textarea id="aiPrompt" data-ai="prompt" rows="2" maxlength="2000" placeholder="Ask about your data, change a record, or use Calendar, Drive, and Gmail." required enterkeyhint="send"></textarea>
       </label>
       <div class="modal-actions">
-        <button class="primary-button" id="aiSubmitButton" data-ai="submit" type="submit">Ask assistant</button>
+        <button class="primary-button ai-send-button" id="aiSubmitButton" data-ai="submit" type="submit" aria-label="Ask assistant">
+          <span class="ai-send-text">Send</span>
+          <svg class="ai-send-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg>
+        </button>
       </div>
     </form>
   </article>
-
-  <article class="panel insight-card ai-thread">
-    <div class="card-heading">
-      <div>
-        <h2>Response</h2>
-        <p class="card-kicker">Advice appears here. Proposed changes stay pending until you confirm.</p>
-      </div>
-    </div>
-    <p class="muted ai-reuse-note hidden" data-ai="meta"></p>
-    <div id="aiAnswer" class="journal-content empty" data-ai="answer">Ask a question or describe a change to get started.</div>
-    <div id="aiProposal" class="ai-proposal hidden" data-ai="proposal">
-      <p class="ai-proposal-warning hidden" id="aiProposalWarning" data-ai="warning">This proposal deletes or archives records. Confirm only if those changes are correct.</p>
-      <ul id="aiProposalList" class="ai-proposal-list" data-ai="proposalList"></ul>
-      <div class="modal-actions">
-        <button class="ghost-button" id="aiProposalCancel" data-ai="cancel" type="button">Cancel</button>
-        <button class="primary-button" id="aiProposalConfirm" data-ai="confirm" type="button">Confirm changes</button>
-      </div>
-    </div>
-  </article>
 </div>
 
-<article class="panel ai-log-panel">
-  <div class="card-heading">
-    <div>
-      <h2>Assistant log</h2>
-      <p class="card-kicker" id="aiLogStats">Conversations and confirmed actions are saved so repeated prompts can skip Gemini.</p>
-    </div>
-  </div>
+<details class="panel ai-log-panel" id="aiLogPanel">
+  <summary>
+    <span>Assistant log</span>
+    <span class="card-kicker" id="aiLogStats">Conversations and confirmed actions are saved so repeated prompts can skip Gemini.</span>
+  </summary>
   <div id="aiLogList" class="ai-log-list">
     <p class="muted">Assistant activity will appear here after the first prompt.</p>
   </div>
-</article>
+</details>

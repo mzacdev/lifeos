@@ -77,7 +77,15 @@ function deleteTask(taskId) {
       if (!id) {
         throw new Error('Task ID is required.');
       }
+      var existing = findRecordById_(SHEETS.TASKS, 'task_id', id);
+      if (!existing) {
+        throw new Error('Task not found.');
+      }
+      var eventId = sanitizeText_(existing.calendar_event_id, 200);
       deleteRecordById_(SHEETS.TASKS, 'task_id', id);
+      if (eventId) {
+        tryDeleteLinkedCalendarEvent_(eventId);
+      }
     });
     return ok_('Task deleted successfully.', { task_id: taskId });
   } catch (error) {

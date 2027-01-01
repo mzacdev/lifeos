@@ -80,6 +80,32 @@ function updateCalendarEvent(payload) {
   }
 }
 
+function deleteCalendarEvent(eventId) {
+  try {
+    assertAuthorized_();
+    var deleted = withLock_(function () {
+      initializeDatabase_();
+      requireService_(probeCalendar_, 'Calendar');
+      var id = sanitizeText_(eventId, 200);
+      if (!id) {
+        throw new Error('Calendar event ID is required.');
+      }
+      var existing = findCalendarEvent_(id);
+      if (!existing) {
+        throw new Error('Calendar event not found.');
+      }
+      var title = existing.getTitle() || 'Untitled event';
+      existing.deleteEvent();
+      clearTaskCalendarLinks_(id);
+      invalidateDataCache_();
+      return { event_id: id, title: title };
+    });
+    return ok_('Calendar event deleted.', deleted);
+  } catch (error) {
+    return handleError_(mapIntegrationError_(error, 'Calendar'));
+  }
+}
+
 function syncTaskDeadline(taskId) {
   try {
     assertAuthorized_();
@@ -161,6 +187,40 @@ function getTodayCalendarEventsSafe_() {
       events: [],
       message: integrationErrorMessage_(error, 'Calendar')
     };
+  }
+}
+
+function clearTaskCalendarLinks_(eventId) {
+  var id = sanitizeText_(eventId, 200);
+  if (!id) {
+    return;
+  }
+  readSheetObjects_(SHEETS.TASKS).forEach(function (task) {
+    if (String(task.calendar_event_id || '') !== id) {
+      return;
+    }
+    updateRecordById_(SHEETS.TASKS, 'task_id', task.task_id, {
+      calendar_event_id: '',
+      updated_at: nowIso_()
+    });
+  });
+}
+
+function tryDeleteLinkedCalendarEvent_(eventId) {
+  var id = sanitizeText_(eventId, 200);
+  if (!id) {
+    return false;
+  }
+  try {
+    requireService_(probeCalendar_, 'Calendar');
+    var existing = findCalendarEvent_(id);
+    if (existing) {
+      existing.deleteEvent();
+      invalidateDataCache_();
+    }
+    return true;
+  } catch (error) {
+    return false;
   }
 }
 

@@ -316,7 +316,7 @@ Display:
 - Upcoming deadlines as a chronological timeline.
 - Recent activity feed.
 - Gemini AI daily insight, when the API key is configured.
-- A floating LifeOS assistant bot at the bottom of the dashboard. Open it to ask a question or propose a confirmed record change without leaving the dashboard. Repeated prompts reuse the assistant log when LifeOS data is unchanged.
+- A floating LifeOS assistant bot at the bottom of the dashboard. Open it to ask a question or propose a confirmed record change without leaving the dashboard. On a phone, the assistant opens as a full-screen chat with the reply above a compact composer, and Confirm stays visible for proposed changes. Repeated prompts reuse the assistant log when LifeOS data is unchanged.
 
 The date filter defaults to the first of the current month through today. Presets are **Today**, **7 days**, and **This month**. Range completion uses that filter. Open-task counts, today's habits, cash flow, and upcoming deadlines stay current. On the first day of a month, **This month** is a one-day slice, so later deadlines in the month drop out of the range completion note until the end date is widened.
 
@@ -468,9 +468,9 @@ Question-style prompts still return advice. Create, update, delete, and habit ch
 
 Each new assistant prompt makes one Gemini call. Confirm, Cancel, matching, validation, and apply stay in Apps Script and do not call Gemini again. Advice replies are rendered as markdown after HTML is escaped. Proposal labels are escaped text.
 
-LifeOS writes every assistant prompt, dashboard insight, confirm, and cancel to `AI_LOGS`. If the same prompt is asked again and the routed LifeOS data fingerprint is unchanged, LifeOS reuses the stored advice or rebuilds the stored proposal after revalidating the records. A reused reply does not call Gemini. After records change, or after a write is applied, the next identical prompt calls Gemini again. Recent confirmed actions are also sent with a new Gemini catalog so later proposals can follow the same mapping style. The AI Assistant page shows the log and the Gemini-call / reuse counts.
+Calendar, Drive, and Gmail actions started from the assistant are logged in `AI_LOGS` as local actions with no Gemini call. LifeOS writes every assistant prompt, dashboard insight, confirm, and cancel to `AI_LOGS`. If the same prompt is asked again and the routed LifeOS data fingerprint is unchanged, LifeOS reuses the stored advice or rebuilds the stored proposal after revalidating the records. A reused reply does not call Gemini. After records change, or after a write is applied, the next identical prompt calls Gemini again. Recent confirmed actions are also sent with a new Gemini catalog so later proposals can follow the same mapping style. The AI Assistant page shows the log and the Gemini-call / reuse counts.
 
-The same assistant is available from the dashboard as a floating bot at the bottom of the page. It uses the same prompt, confirmation, apply, logging, and reuse flow as the AI Assistant page.
+The same assistant is available from the dashboard as a floating bot at the bottom of the page. It uses the same prompt, confirmation, apply, logging, and reuse flow as the AI Assistant page. Both surfaces keep a conversation thread. After Send, the submitted message rises from the input into the thread, then the assistant reply appears below it. On a narrow screen, the dashboard bot opens as a full-screen chat sheet. The AI Assistant page uses a chat layout: the conversation fills the screen, suggested prompts scroll sideways, and the composer stays at the bottom. Enter sends a message. Shift+Enter adds a new line.
 
 The dashboard also requests a concise daily insight from `askGemini`. That insight is cached in the browser for the current date and can be refreshed on demand. A non-refresh insight can reuse a matching `AI_LOGS` entry. **Refresh insight** always calls Gemini. A confirmed prompt write refreshes Sheets-backed screens and does not auto-refresh the daily insight.
 
@@ -482,22 +482,25 @@ Calendar uses the owner's default calendar.
 
 - Show today's events on the dashboard.
 - Show today and upcoming events on the Calendar page.
-- Create and update events.
+- Create, update, and delete events from the Calendar form and list, the same way Tasks, Habits, Expenses, and Journal use New / Edit / Delete.
 - Add or update a task deadline on Calendar only when the user clicks **Add to Calendar** or **Update Calendar**.
-- Calendar delete is not part of v1. Events can be removed in Google Calendar itself.
+- Deleting a task also removes its linked Calendar event when Calendar is available. Deleting a Calendar event clears the matching `calendar_event_id` on the task.
 
 Drive keeps the live `LifeOS_Database` spreadsheet unchanged.
 
-- **Backup now** copies the spreadsheet into `LifeOS_Backups` as `LifeOS_Database_Backup_yyyy-MM-dd_HHmmss`.
+- **Backup now** copies the spreadsheet into `LifeOS_Backups` as `LifeOS_Database_Backup_yyyy-MM-dd_HHmmss`. Confirm before the copy starts.
 - The newest 10 backups are kept.
-- **Export monthly report** writes actual task, habit, finance, and journal figures to `LifeOS_Reports`.
+- **Export monthly report** writes actual task, habit, finance, and journal figures to `LifeOS_Reports`. Confirm before the export starts.
+- Delete a listed backup or report from Settings. The live spreadsheet cannot be deleted.
 - Journal attachments are not part of this phase.
 
 Gmail sends only to the owner address stored as `OWNER_EMAIL`.
 
-- Send a productivity summary, selected reminders, or a weekly report on demand.
+- Send a productivity summary, selected reminders, or a weekly report on demand. Confirm before mail is sent.
 - Optional daily reminders at 08:00 and a Monday 08:00 weekly report can be enabled in Settings.
 - Schedules stay off until they are turned on.
+
+The assistant can start these Google actions from chips or a matching typed request such as **New event**, **Backup now**, or **Send summary**. Those paths open the usual Calendar, Drive, or Gmail form flow and do not call Gemini. Prompt writes stay limited to Tasks, Habits, Expenses, and Journal.
 
 ## Gemini Integration Rules
 
@@ -509,6 +512,7 @@ Gmail sends only to the owner address stored as `OWNER_EMAIL`.
 - Only send relevant data to Gemini.
 - Do not send unnecessary personal information.
 - Gemini may propose Task, Habit, Expense, and Journal writes. Do not allow AI responses to modify database records without explicit user confirmation.
+- Keep Calendar, Drive, and Gmail on the usual form and button CRUD flow. Do not send those Google actions through Gemini.
 - Use one Gemini call per new assistant prompt. Apply, confirm, cancel, ID matching, validation, logging, and repeated-prompt reuse stay local.
 - Send only the routed compact catalog. Reuse the Sheets read cache. Do not auto-retry Gemini after a quota or empty-response error.
 - Reuse a stored assistant result only when the normalized prompt and LifeOS data fingerprint both match.
@@ -549,6 +553,7 @@ Color palette:
 - Responsive sidebar with icon navigation, active states, and desktop collapse.
 - Mobile bottom navigation below 768px, with Home, Tasks, Habits, Finance, and More.
 - More sheet for Journal, Calendar, AI Assistant, and Settings on narrow screens.
+- Mobile assistant chat: dashboard bot as a full-screen sheet, AI Assistant page with a pinned composer, and Confirm/Cancel kept next to the proposal.
 - Modern typography.
 - Consistent spacing.
 - Rounded cards.
@@ -868,7 +873,7 @@ These residual items remain open for a later patch:
 3. Server authorization can fail open when Apps Script does not return a visitor email. Keep the web app on **Only myself**.
 4. The web app currently allows embedding with `XFrameOptionsMode.ALLOWALL`.
 
-Smaller notes: search placeholders can clip on desktop, the dashboard success banner returns when Dashboard reloads, Calendar events can be edited but not deleted in LifeOS, and monthly cash flow always uses the current calendar month while range completion uses the date filter.
+Smaller notes: search placeholders can clip on desktop, the dashboard success banner returns when Dashboard reloads, and monthly cash flow always uses the current calendar month while range completion uses the date filter.
 
 ## Remaining work after v1
 
@@ -878,7 +883,7 @@ Optional follow-up, suitable for a later patch:
 - Preserve datetime on `created_at` and `updated_at` reads.
 - Optionally switch `XFrameOptionsMode` away from `ALLOWALL`.
 - Re-push `appsscript.json` if the deployed manifest timezone should match `Asia/Kuala_Lumpur`.
-- Polish search field width, banner dismiss, drawer Refresh, and Calendar delete if those become priorities.
+- Polish search field width, banner dismiss, and drawer Refresh.
 
 Journal attachments remain later work.
 

@@ -98,6 +98,55 @@ function exportMonthlyReport(payload) {
   }
 }
 
+function deleteDriveFile(payload) {
+  try {
+    assertAuthorized_();
+    var result = withLock_(function () {
+      initializeDatabase_();
+      requireService_(probeDrive_, 'Drive');
+
+      payload = payload || {};
+      var fileId = sanitizeText_(payload.fileId || payload.file_id, 120);
+      var kind = sanitizeText_(payload.kind, 20).toLowerCase();
+      if (!fileId) {
+        throw new Error('Drive file ID is required.');
+      }
+      if (kind !== 'backup' && kind !== 'report') {
+        throw new Error('Only LifeOS backups and reports can be deleted here.');
+      }
+
+      var liveId = getSpreadsheet_().getId();
+      if (fileId === liveId) {
+        throw new Error('The live LifeOS database cannot be deleted.');
+      }
+
+      var folder = kind === 'backup'
+        ? getOrCreateDriveFolder_(APP.BACKUP_FOLDER_NAME, SETTINGS_KEYS.DRIVE_BACKUP_FOLDER_ID)
+        : getOrCreateDriveFolder_(APP.REPORTS_FOLDER_NAME, SETTINGS_KEYS.DRIVE_REPORTS_FOLDER_ID);
+      var prefix = kind === 'backup' ? APP.BACKUP_FILE_PREFIX : 'LifeOS_Report_';
+      var file = findFolderFile_(folder, fileId, prefix);
+      if (!file) {
+        throw new Error('Drive file not found in the LifeOS folder.');
+      }
+
+      var fileName = file.getName();
+      file.setTrashed(true);
+
+      return {
+        fileId: fileId,
+        fileName: fileName,
+        kind: kind,
+        backups: listBackupFiles_(getOrCreateDriveFolder_(APP.BACKUP_FOLDER_NAME, SETTINGS_KEYS.DRIVE_BACKUP_FOLDER_ID)),
+        reports: listReportFiles_(getOrCreateDriveFolder_(APP.REPORTS_FOLDER_NAME, SETTINGS_KEYS.DRIVE_REPORTS_FOLDER_ID))
+      };
+    });
+
+    return ok_(result.kind === 'backup' ? 'Backup deleted from Drive.' : 'Report deleted from Drive.', result);
+  } catch (error) {
+    return handleError_(mapIntegrationError_(error, 'Drive'));
+  }
+}
+
 function getOrCreateDriveFolder_(name, settingKey) {
   var storedId = getSetting_(settingKey);
   if (storedId) {
@@ -147,6 +196,17 @@ function listFolderFiles_(folder, prefix) {
   return files.sort(function (a, b) {
     return String(b.createdAt).localeCompare(String(a.createdAt));
   });
+}
+
+function findFolderFile_(folder, fileId, prefix) {
+  var iterator = folder.getFiles();
+  while (iterator.hasNext()) {
+    var file = iterator.next();
+    if (file.getId() === fileId && String(file.getName()).indexOf(prefix) === 0) {
+      return file;
+    }
+  }
+  return null;
 }
 
 function pruneOldBackups_(folder) {

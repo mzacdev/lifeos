@@ -303,8 +303,10 @@
       </div>
     </div>
 
+    <div class="assistant-dock-backdrop hidden" id="assistantDockBackdrop" hidden></div>
     <div id="assistantBot" class="assistant-bot hidden">
       <section id="assistantDock" class="assistant-dock hidden" data-ai-root role="dialog" aria-modal="false" aria-labelledby="assistantDockTitle">
+        <div class="assistant-dock-handle" aria-hidden="true"></div>
         <div class="assistant-dock-head">
           <div>
             <strong id="assistantDockTitle">LifeOS assistant</strong>
@@ -316,7 +318,9 @@
         </div>
         <div class="assistant-dock-body">
           <p class="muted ai-reuse-note hidden" data-ai="meta"></p>
-          <div class="journal-content empty" data-ai="answer">Ask a question or describe a change to get started.</div>
+          <div class="ai-chat" data-ai="answer" aria-live="polite">
+            <p class="ai-chat-empty">Ask a question or describe a change to start the conversation.</p>
+          </div>
           <div class="ai-proposal hidden" data-ai="proposal">
             <p class="ai-proposal-warning hidden" data-ai="warning">This proposal deletes or archives records. Confirm only if those changes are correct.</p>
             <ul class="ai-proposal-list" data-ai="proposalList"></ul>
@@ -331,14 +335,24 @@
           <button class="small-button" type="button" data-prompt="Add a high priority task due tomorrow.">Add task</button>
           <button class="small-button" type="button" data-prompt="Check in my habit for today.">Check in habit</button>
           <button class="small-button" type="button" data-prompt="Log RM12 lunch today.">Log lunch</button>
+          <button class="small-button" type="button" data-google="new-event">New event</button>
+          <button class="small-button" type="button" data-google="calendar">Open Calendar</button>
+          <button class="small-button" type="button" data-google="backup">Backup now</button>
+          <button class="small-button" type="button" data-google="export-report">Export report</button>
+          <button class="small-button" type="button" data-google="send-summary">Send summary</button>
+          <button class="small-button" type="button" data-google="send-reminders">Send reminders</button>
+          <button class="small-button" type="button" data-google="send-weekly">Send weekly report</button>
         </div>
-        <form class="form-grid assistant-dock-form" data-ai="form">
+        <form class="form-grid assistant-dock-form ai-chat-form" data-ai="form">
           <label>
-            Ask LifeOS
-            <textarea data-ai="prompt" rows="3" maxlength="2000" placeholder="Ask about your data, or say what to add, update, or delete." required enterkeyhint="send"></textarea>
+            <span class="assistant-field-label">Message LifeOS</span>
+            <textarea data-ai="prompt" rows="2" maxlength="2000" placeholder="Ask about your data, change a record, or use Calendar, Drive, and Gmail." required enterkeyhint="send"></textarea>
           </label>
           <div class="modal-actions">
-            <button class="primary-button" data-ai="submit" type="submit">Ask assistant</button>
+            <button class="primary-button ai-send-button" data-ai="submit" type="submit" aria-label="Ask assistant">
+              <span class="ai-send-text">Send</span>
+              <svg class="ai-send-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg>
+            </button>
           </div>
         </form>
       </section>

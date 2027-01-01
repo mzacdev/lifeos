@@ -43,6 +43,26 @@ function cancelPromptProposal(payload) {
   }
 }
 
+function logLocalAssistantAction(payload) {
+  try {
+    assertAuthorized_();
+    ensureDatabaseReady_();
+    payload = payload || {};
+    logAiEvent_({
+      source: 'assistant',
+      event: 'local',
+      prompt: sanitizeText_(payload.prompt, 2000),
+      kind: 'local',
+      answer: sanitizeText_(payload.answer, AI_LOG_ANSWER_MAX_) || 'Google action opened without Gemini.',
+      geminiCalled: false,
+      outcome: 'local'
+    });
+    return ok_('Local assistant action logged.', { geminiCalled: false });
+  } catch (error) {
+    return handleError_(error);
+  }
+}
+
 function readAiLogs_() {
   try {
     return readSheetObjects_(SHEETS.AI_LOGS);
