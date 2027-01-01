@@ -8,6 +8,8 @@
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="<?= appName ?>" />
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='12' fill='%23A78BFA'/%3E%3Cpath d='M14.2 12v16.2h12.4' fill='none' stroke='%2316131f' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath d='M24.6 12.4c2.1 1.5 3.3 3.4 3.3 5.7' fill='none' stroke='%2316131f' stroke-width='2.2' stroke-linecap='round'/%3E%3Ccircle cx='28.1' cy='12.2' r='2.15' fill='%2316131f'/%3E%3C/svg%3E" />
+    <link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='12' fill='%23A78BFA'/%3E%3Cpath d='M14.2 12v16.2h12.4' fill='none' stroke='%2316131f' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath d='M24.6 12.4c2.1 1.5 3.3 3.4 3.3 5.7' fill='none' stroke='%2316131f' stroke-width='2.2' stroke-linecap='round'/%3E%3Ccircle cx='28.1' cy='12.2' r='2.15' fill='%2316131f'/%3E%3C/svg%3E" />
     <title><?= appName ?></title>
     <?!= include('Styles'); ?>
   </head>
@@ -17,11 +19,16 @@
 
       <aside class="sidebar" id="sidebar" aria-label="Primary">
         <div class="brand">
-          <div class="brand-mark" aria-hidden="true">L</div>
-          <div class="brand-copy">
-            <strong><?= appName ?></strong>
-            <span>Google Edition</span>
-          </div>
+          <button class="brand-home" type="button" data-open-view="dashboard" aria-label="LifeOS dashboard">
+            <span class="brand-mark"><?!= include('Logo'); ?></span>
+            <span class="brand-copy">
+              <strong><?= appName ?></strong>
+              <span class="brand-edition">
+                <span class="google-mark google-mark-xs"><?!= include('GoogleLogo'); ?></span>
+                Google Edition
+              </span>
+            </span>
+          </button>
           <button class="icon-button sidebar-collapse" id="collapseSidebarButton" type="button" aria-label="Collapse sidebar" title="Collapse sidebar">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6 9 12l6 6"/></svg>
           </button>
@@ -63,6 +70,14 @@
         </nav>
 
         <div class="sidebar-footer">
+          <div class="workspace-status" id="workspaceStatus">
+            <span class="google-mark" aria-hidden="true"><?!= include('GoogleLogo'); ?></span>
+            <span class="status-dot workspace-status-dot" id="workspaceStatusDot" aria-hidden="true"></span>
+            <div class="workspace-status-copy">
+              <strong>Google Workspace</strong>
+              <span class="workspace-status-text" id="workspaceStatusText">Checking connection…</span>
+            </div>
+          </div>
           <span>v<?= version ?></span>
         </div>
       </aside>
@@ -72,11 +87,27 @@
           <button class="icon-button" id="menuButton" type="button" aria-label="Toggle menu" aria-controls="sidebar" aria-expanded="false">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
           </button>
+          <button class="topbar-brand" type="button" data-open-view="dashboard" aria-label="LifeOS dashboard">
+            <span class="brand-mark brand-mark-sm"><?!= include('Logo'); ?></span>
+          </button>
           <div class="topbar-copy">
             <h1 id="pageTitle">Dashboard</h1>
             <p id="pageSubtitle">Your life, your system.</p>
           </div>
           <div class="topbar-actions">
+            <div class="global-search">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg>
+              <input type="search" id="globalSearch" placeholder="Search LifeOS..." enterkeyhint="search" autocomplete="off" aria-label="Search LifeOS" aria-controls="searchResults" aria-expanded="false" />
+              <div class="search-results hidden" id="searchResults" role="listbox" aria-label="Search results"></div>
+            </div>
+            <button class="icon-button notify-button" id="notifyButton" type="button" aria-label="Notifications" aria-controls="notifyPanel" aria-expanded="false">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9a6 6 0 1 1 12 0c0 7 3 7 3 9H3c0-2 3-2 3-9Z"/><path d="M10 21h4"/></svg>
+              <span class="notify-count hidden" id="notifyCount">0</span>
+            </button>
+            <div class="notify-panel hidden" id="notifyPanel" role="dialog" aria-label="Notifications"></div>
+            <button class="user-chip" id="userChip" type="button" data-open-view="settings" aria-label="Open settings">
+              <span id="userAvatar">L</span>
+            </button>
             <button class="ghost-button hidden" id="addHomeButton" type="button">Add to Home</button>
             <button class="ghost-button" id="refreshButton" type="button">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.2-5.5"/><path d="M20 5v5h-5"/></svg>
@@ -89,129 +120,117 @@
 
         <main class="content">
           <section class="view active" id="view-dashboard">
-            <div class="dashboard-toolbar dash-section dash-toolbar">
-              <div class="dashboard-toolbar-copy">
-                <strong>Daily command center</strong>
-                <span class="muted" id="dashboardRangeLabel">Range views use the selected dates. Today, cash flow, and deadlines stay current.</span>
-              </div>
-              <div class="filters compact-filters">
-                <label>
-                  Start
-                  <input type="date" id="filterStart" />
-                </label>
-                <label>
-                  End
-                  <input type="date" id="filterEnd" />
-                </label>
-                <div class="filter-presets" role="group" aria-label="Date presets">
-                  <button class="small-button" type="button" data-range="today">Today</button>
-                  <button class="small-button" type="button" data-range="week">7 days</button>
-                  <button class="small-button is-active" type="button" data-range="month">This month</button>
+            <details class="dashboard-range dash-section dash-toolbar">
+              <summary>
+                <span>Date range</span>
+                <span class="muted" id="dashboardRangeLabel">This month</span>
+              </summary>
+              <div class="dashboard-toolbar">
+                <div class="filters compact-filters">
+                  <label>
+                    Start
+                    <input type="date" id="filterStart" />
+                  </label>
+                  <label>
+                    End
+                    <input type="date" id="filterEnd" />
+                  </label>
+                  <div class="filter-presets" role="group" aria-label="Date presets">
+                    <button class="small-button" type="button" data-range="today">Today</button>
+                    <button class="small-button" type="button" data-range="week">7 days</button>
+                    <button class="small-button is-active" type="button" data-range="month">This month</button>
+                  </div>
+                  <button class="primary-button" id="applyFilters" type="button">Apply</button>
                 </div>
-                <button class="primary-button" id="applyFilters" type="button">Apply</button>
               </div>
+            </details>
+
+            <div class="metric-grid dash-section dash-overview" id="dailyOverview"></div>
+
+            <div class="dash-board">
+              <div class="dash-main">
+                <article class="panel panel-primary dash-section dash-priorities">
+                  <div class="card-heading">
+                    <div>
+                      <h2>Today's Priorities</h2>
+                      <p class="card-kicker">Open tasks ranked by overdue, due today, and priority</p>
+                    </div>
+                    <button class="ghost-button small-link" type="button" data-open-view="tasks">View All →</button>
+                  </div>
+                  <div id="todayPriorities" class="stack"></div>
+                </article>
+
+                <div class="two-col">
+                  <article class="panel dash-section dash-tasks">
+                    <div class="card-heading">
+                      <div>
+                        <h2>Task Progress</h2>
+                        <p class="card-kicker">Completion now, plus the selected date range</p>
+                      </div>
+                    </div>
+                    <div id="taskPulse"></div>
+                  </article>
+                  <article class="panel dash-section dash-habits">
+                    <div class="card-heading">
+                      <div>
+                        <h2>Habit Consistency</h2>
+                        <p class="card-kicker">This week's checks and today's remaining habits</p>
+                      </div>
+                      <button class="ghost-button small-link" type="button" data-open-view="habits">View All →</button>
+                    </div>
+                    <div id="habitProgress"></div>
+                    <div id="habitWeekHeat" class="habit-week-circles"></div>
+                  </article>
+                </div>
+
+                <article class="panel dash-section dash-activity">
+                  <div class="card-heading">
+                    <div>
+                      <h2>Activity Feed</h2>
+                      <p class="card-kicker">Latest task, finance, and journal updates</p>
+                    </div>
+                  </div>
+                  <div id="activityList" class="activity-feed"></div>
+                </article>
+              </div>
+
+              <aside class="dash-rail">
+                <article class="panel dash-section dash-finance">
+                  <div class="card-heading">
+                    <div>
+                      <h2>Monthly Cash Flow</h2>
+                      <p class="card-kicker" id="financeMonthLabel">This calendar month</p>
+                    </div>
+                    <button class="ghost-button small-link" type="button" data-open-view="expenses">View All →</button>
+                  </div>
+                  <div id="financialOverview"></div>
+                  <div id="financeChart" class="category-legend"></div>
+                </article>
+
+                <article class="panel dash-section dash-schedule">
+                  <div class="card-heading">
+                    <div>
+                      <h2>Upcoming Schedule</h2>
+                      <p class="card-kicker">Today and tomorrow</p>
+                    </div>
+                    <button class="ghost-button small-link" type="button" data-open-view="calendar">View Calendar →</button>
+                  </div>
+                  <div id="todayCalendarList" class="timeline"></div>
+                  <div id="upcomingList" class="timeline schedule-deadlines"></div>
+                </article>
+
+                <article class="panel insight-card dash-section dash-insight">
+                  <div class="card-heading">
+                    <div>
+                      <h2>LifeOS Intelligence</h2>
+                      <p class="card-kicker">Gemini · read-only guidance from your LifeOS data</p>
+                    </div>
+                    <button class="ghost-button small-link" id="refreshInsightButton" type="button">Refresh Insight</button>
+                  </div>
+                  <div id="geminiInsight" class="insight-body md-content empty">Insight will appear after LifeOS loads.</div>
+                </article>
+              </aside>
             </div>
-
-            <div class="command-strip dash-section dash-overview" id="dailyOverview"></div>
-
-            <div class="command-layout">
-              <article class="panel panel-primary dash-section dash-priorities">
-                <div class="card-heading">
-                  <div>
-                    <h2>Today's priorities</h2>
-                    <p class="card-kicker">Open tasks ranked by overdue, due today, and priority</p>
-                  </div>
-                  <button class="ghost-button small-link" type="button" data-open-view="tasks">View tasks</button>
-                </div>
-                <div id="todayPriorities" class="stack"></div>
-              </article>
-              <article class="panel dash-section dash-schedule">
-                <div class="card-heading">
-                  <div>
-                    <h2>Today's schedule</h2>
-                    <p class="card-kicker">Events from your default Google Calendar</p>
-                  </div>
-                  <button class="ghost-button small-link" type="button" data-open-view="calendar">Open calendar</button>
-                </div>
-                <div id="todayCalendarList" class="timeline"></div>
-              </article>
-            </div>
-
-            <div class="two-col">
-              <article class="panel dash-section dash-tasks">
-                <div class="card-heading">
-                  <div>
-                    <h2>Task progress</h2>
-                    <p class="card-kicker">Open work now, plus completion in the selected range</p>
-                  </div>
-                </div>
-                <div id="taskPulse"></div>
-              </article>
-              <article class="panel dash-section dash-habits">
-                <div class="card-heading">
-                  <div>
-                    <h2>Habit consistency</h2>
-                    <p class="card-kicker">Today's checks and this week's completion pattern</p>
-                  </div>
-                  <button class="ghost-button small-link" type="button" data-open-view="habits">View habits</button>
-                </div>
-                <div id="habitProgress"></div>
-                <div id="habitWeekHeat" class="habit-heat"></div>
-              </article>
-            </div>
-
-            <article class="panel dash-section dash-finance">
-              <div class="card-heading">
-                <div>
-                  <h2>Cash flow</h2>
-                  <p class="card-kicker">This month's income, spending, and daily movement</p>
-                </div>
-                <button class="ghost-button small-link" type="button" data-open-view="expenses">View expenses</button>
-              </div>
-              <div id="financialOverview" class="cashflow"></div>
-              <div class="cashflow-charts">
-                <div>
-                  <h3 class="subhead">Income vs expenses</h3>
-                  <div id="financeChart" class="chart"></div>
-                </div>
-                <div>
-                  <h3 class="subhead">Daily movement this month</h3>
-                  <div id="financeTrend" class="trend-chart"></div>
-                </div>
-              </div>
-            </article>
-
-            <div class="two-col">
-              <article class="panel dash-section dash-deadlines">
-                <div class="card-heading">
-                  <div>
-                    <h2>Upcoming deadlines</h2>
-                    <p class="card-kicker">Open tasks with a due date, in chronological order</p>
-                  </div>
-                </div>
-                <div id="upcomingList" class="timeline"></div>
-              </article>
-              <article class="panel dash-section dash-activity">
-                <div class="card-heading">
-                  <div>
-                    <h2>Recent activity</h2>
-                    <p class="card-kicker">Latest task, finance, and journal updates</p>
-                  </div>
-                </div>
-                <div id="activityList" class="activity-feed"></div>
-              </article>
-            </div>
-
-            <article class="panel insight-card dash-section dash-insight">
-              <div class="card-heading">
-                <div>
-                  <h2>Gemini daily insight</h2>
-                  <p class="card-kicker">Read-only guidance from your LifeOS data</p>
-                </div>
-                <button class="ghost-button small-link" id="refreshInsightButton" type="button">Refresh insight</button>
-              </div>
-              <div id="geminiInsight" class="insight-body md-content empty">Insight will appear after LifeOS loads.</div>
-            </article>
           </section>
 
           <section class="view" id="view-tasks"><?!= include('modules/Tasks'); ?></section>
@@ -252,7 +271,10 @@
     <div class="more-sheet hidden" id="moreSheet" role="dialog" aria-modal="true" aria-labelledby="moreSheetTitle">
       <div class="more-sheet-handle" aria-hidden="true"></div>
       <div class="more-sheet-head">
-        <h2 id="moreSheetTitle">More</h2>
+        <div class="more-sheet-title">
+          <span class="brand-mark brand-mark-sm" aria-hidden="true"><?!= include('Logo'); ?></span>
+          <h2 id="moreSheetTitle">More</h2>
+        </div>
         <button class="icon-button more-close" id="moreSheetClose" type="button" aria-label="Close more">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
         </button>
@@ -277,6 +299,14 @@
         <button class="more-item hidden" id="moreHomeButton" type="button">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v10"/><path d="m8 10 4 4 4-4"/><path d="M5 19h14"/></svg>
           <span>Add to Home</span>
+        </button>
+        <button class="more-item more-workspace" type="button" data-view="settings">
+          <span class="google-mark" aria-hidden="true"><?!= include('GoogleLogo'); ?></span>
+          <span class="more-workspace-copy">
+            <strong>Google Workspace</strong>
+            <span class="workspace-status-text">Checking connection…</span>
+          </span>
+          <span class="status-dot workspace-status-dot" aria-hidden="true"></span>
         </button>
       </div>
     </div>
@@ -308,9 +338,12 @@
       <section id="assistantDock" class="assistant-dock hidden" data-ai-root role="dialog" aria-modal="false" aria-labelledby="assistantDockTitle">
         <div class="assistant-dock-handle" aria-hidden="true"></div>
         <div class="assistant-dock-head">
-          <div>
-            <strong id="assistantDockTitle">LifeOS assistant</strong>
-            <p class="muted" data-ai="status">Ask or propose a change.</p>
+          <div class="assistant-dock-brand">
+            <span class="brand-mark brand-mark-sm" aria-hidden="true"><?!= include('Logo'); ?></span>
+            <div>
+              <strong id="assistantDockTitle">LifeOS assistant</strong>
+              <p class="muted" data-ai="status">Ask or propose a change.</p>
+            </div>
           </div>
           <button class="icon-button assistant-dock-close" id="assistantDockClose" type="button" aria-label="Close assistant">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
@@ -363,7 +396,10 @@
 
     <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
     <div id="loading" class="loading-overlay hidden" role="status" aria-live="polite" aria-label="Loading">
-      <div class="spinner" aria-hidden="true"></div>
+      <div class="loading-panel">
+        <span class="brand-mark loading-mark" aria-hidden="true"><?!= include('Logo'); ?></span>
+        <div class="spinner" aria-hidden="true"></div>
+      </div>
     </div>
     <?!= include('Scripts'); ?>
   </body>

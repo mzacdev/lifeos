@@ -8,8 +8,29 @@
 <div class="panel">
   <div class="card-heading">
     <div>
-      <h2>Integrations</h2>
-      <p class="card-kicker">Current permission and service status</p>
+      <h2>Profile</h2>
+      <p class="card-kicker">This name appears in the dashboard greeting.</p>
+    </div>
+  </div>
+  <form id="displayNameForm" class="form-grid settings-form">
+    <label>
+      Display name
+      <input type="text" id="displayNameInput" maxlength="40" autocomplete="name" placeholder="Syed" />
+    </label>
+    <div class="modal-actions">
+      <button class="primary-button" type="submit">Save name</button>
+    </div>
+  </form>
+</div>
+
+<div class="panel">
+  <div class="card-heading">
+    <div>
+      <h2 class="heading-with-logo">
+        <span class="google-mark google-mark-sm" aria-hidden="true"><?!= include('GoogleLogo'); ?></span>
+        Integrations
+      </h2>
+      <p class="card-kicker">Google Workspace permission and service status</p>
     </div>
   </div>
   <div id="integrationStatus" class="status-table"></div>

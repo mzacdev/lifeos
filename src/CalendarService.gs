@@ -26,14 +26,21 @@ function getCalendarData(filters) {
     var todayEvents = events.filter(function (event) {
       return event.date === today_() || event.end_date === today_() || (event.date <= today_() && event.end_date >= today_());
     });
+    var tomorrow = shiftDate_(today_(), 1);
+    var upcomingEvents = events.filter(function (event) {
+      var eventEnd = event.end_date || event.date;
+      return event.date <= tomorrow && eventEnd >= today_();
+    });
 
     var payload = {
       today: today_(),
+      tomorrow: tomorrow,
       startDate: startDate,
       endDate: endDate,
       calendarName: CalendarApp.getDefaultCalendar().getName(),
       events: events,
-      todayEvents: todayEvents
+      todayEvents: todayEvents,
+      upcomingEvents: upcomingEvents
     };
     putCachedJson_(cacheKey, payload, 120);
     return ok_('Calendar loaded.', payload);

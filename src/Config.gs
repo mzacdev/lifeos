@@ -1,6 +1,6 @@
 var APP = {
   NAME: 'LifeOS',
-  VERSION: '2.1.0',
+  VERSION: '2.2.0',
   TIMEZONE: 'Asia/Kuala_Lumpur',
   CURRENCY: 'MYR',
   CURRENCY_SYMBOL: 'RM',
@@ -48,7 +48,8 @@ var SETTINGS_KEYS = {
   LAST_REPORT_MONTH: 'last_report_month',
   LAST_REPORT_FILE_ID: 'last_report_file_id',
   GMAIL_DAILY_REMINDERS: 'gmail_daily_reminders',
-  GMAIL_WEEKLY_REPORT: 'gmail_weekly_report'
+  GMAIL_WEEKLY_REPORT: 'gmail_weekly_report',
+  DISPLAY_NAME: 'display_name'
 };
 
 var TRIGGERS = {

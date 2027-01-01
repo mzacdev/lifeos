@@ -1,6 +1,6 @@
 # LifeOS – Google Edition
 
-**Version:** 2.1.0  
+**Version:** 2.2.0  
 **Project Type:** Personal Productivity & Life Management System  
 **Platform:** Google Workspace  
 **Development Environment:** Cursor IDE  
@@ -35,7 +35,7 @@ The primary objective is to create a lightweight, responsive, modular, and intel
 
 ## Current Status
 
-LifeOS v2.1.0 records assistant conversations and actions in `AI_LOGS`, then reuses a previous result when the same prompt is asked against the same LifeOS data. v2.0.0 added confirm-then-write prompt CRUD. v1.0.0 remains the earlier deployed baseline: form CRUD, read-only Gemini advice, and optional Calendar, Drive, and Gmail.
+LifeOS v2.2.0 refreshes the dashboard into a command-center layout: a time-of-day greeting, global search, metric cards, in-place task and habit check-off, donut summaries, and a right rail for cash flow, schedule, and Gemini insight. v2.1.0 records assistant conversations and actions in `AI_LOGS`, then reuses a previous result when the same prompt is asked against the same LifeOS data. v2.0.0 added confirm-then-write prompt CRUD. v1.0.0 remains the earlier deployed baseline: form CRUD, read-only Gemini advice, and optional Calendar, Drive, and Gmail.
 
 Phases 1–7 are complete in source. Phase 6 adds prompt-based create, update, and delete for Tasks, Habits, Expenses, and Journal. Gemini proposes changes from one compact catalog call. LifeOS validates the proposal and writes Sheets only after the owner confirms. Phase 7 stores those conversations and confirmed actions so a repeated prompt can skip Gemini.
 
@@ -160,6 +160,8 @@ lifeos/
 │   ├── DriveService.gs
 │   ├── GmailService.gs
 │   ├── Index.html
+│   ├── Logo.html
+│   ├── GoogleLogo.html
 │   ├── Styles.html
 │   ├── Scripts.html
 │   └── modules/
@@ -262,7 +264,7 @@ The system creates the following worksheets.
 | key | Configuration key |
 | value | Configuration value |
 
-Current keys include `schema_version`, `timezone`, `currency`, `initialized_at`, Drive folder ids, last backup/report markers, and Gmail schedule flags. Schema version is `3`.
+Current keys include `schema_version`, `timezone`, `currency`, `initialized_at`, `display_name`, Drive folder ids, last backup/report markers, and Gmail schedule flags. Schema version is `3`.
 
 ## 5.7 AI_LOGS
 
@@ -310,18 +312,21 @@ The dashboard is the main landing page.
 
 Display:
 
-- Daily command strip: open tasks, today's habit checks, today's spend, and month balance.
-- Today's priorities, ranked from overdue, due today, and priority.
-- Today's calendar events, when Calendar is authorized.
-- Task completion progress and status distribution, with a secondary note for the selected date range.
-- Habit consistency: today's progress plus this week's completion heatmap.
-- Cash flow for the current calendar month, income-versus-expense comparison, and daily movement.
-- Upcoming deadlines as a chronological timeline.
+- A greeting header with the owner's display name, a morning, afternoon, evening, or night greeting from the `Asia/Kuala_Lumpur` clock, today's date, global **Search LifeOS**, a notification list, and the profile initial.
+- Four metric cards: task completion, today's habit checks, today's spend, and month balance.
+- Today's priorities, ranked from overdue, due today, and priority. Open tasks can be marked complete from the dashboard.
+- Task completion as a donut of completed, pending, and overdue work, with a secondary note for the selected date range.
+- Habit consistency: remaining habits for today, this week's day circles, streak, and weekly completion.
+- Monthly cash flow as a category donut with income, expenses, and balance.
+- Upcoming schedule for today and tomorrow from Calendar, plus open task deadlines.
 - Recent activity feed.
-- Gemini AI daily insight, when the API key is configured.
+- LifeOS Intelligence: Gemini daily insight, when the API key is configured.
+- Sidebar Google Workspace connection status, with the Google logo. The same status appears in the mobile More sheet.
 - A floating LifeOS assistant bot at the bottom of the dashboard. Open it to ask a question or propose a confirmed record change without leaving the dashboard. On a phone, the assistant opens as a full-screen chat with the reply above a compact composer, and Confirm stays visible for proposed changes. Repeated prompts reuse the assistant log when LifeOS data is unchanged.
 
-The date filter defaults to the first of the current month through today. Presets are **Today**, **7 days**, and **This month**. Range completion uses that filter. Open-task counts, today's habits, cash flow, and upcoming deadlines stay current. On the first day of a month, **This month** is a one-day slice, so later deadlines in the month drop out of the range completion note until the end date is widened.
+The date filter sits in a collapsed **Date range** control and defaults to the first of the current month through today. Presets are **Today**, **7 days**, and **This month**. Range completion uses that filter. Open-task counts, today's habits, cash flow, and upcoming deadlines stay current. On the first day of a month, **This month** is a one-day slice, so later deadlines in the month drop out of the range completion note until the end date is widened.
+
+Global search looks through tasks, habits, expenses, and journal entries after two characters and opens the matching module. Notifications list overdue tasks, habits still open today, and today's calendar events. The display name is stored in Settings and falls back to the signed-in email.
 
 Dashboard requirements:
 
@@ -331,7 +336,7 @@ Dashboard requirements:
 - Include date-based filtering.
 - Provide shortcuts to other modules.
 - Label which views follow the date range and which use the current day or month.
-- Prefer progress, timelines, heatmaps, and cash-flow summaries over repeated statistic cards.
+- Prefer progress, timelines, donuts, and cash-flow summaries, with the four top metric cards used as a compact daily snapshot.
 
 ## Module 2: Task Manager
 
@@ -559,7 +564,10 @@ Color palette:
 
 ## UI Requirements
 
-- Responsive sidebar with icon navigation, active states, and desktop collapse.
+- Responsive sidebar with the LifeOS mark, Google logo, icon navigation, active states, desktop collapse, and Google Workspace connection status. A collapsed sidebar keeps the Google mark visible. On the desktop web view, the sidebar stays in place while the page scrolls.
+- Settings Integrations heading uses the Google logo. Mobile More includes a Google Workspace status row that opens Settings.
+- Dashboard greeting, global search, notification list, and profile chip in the top bar. On screens below 768px the same LifeOS mark sits at the left of the top bar and returns to the dashboard.
+- Browser tab icon, More sheet header, assistant header, and loading overlay use the same LifeOS mark.
 - Mobile bottom navigation below 768px, with Home, Tasks, Habits, Finance, and More.
 - More sheet for Journal, Calendar, AI Assistant, and Settings on narrow screens.
 - Mobile assistant chat: dashboard bot as a full-screen sheet, AI Assistant page with a pinned composer, and Confirm/Cancel kept next to the proposal.
@@ -887,7 +895,7 @@ These residual items remain open for a later patch:
 3. Server authorization can fail open when Apps Script does not return a visitor email. Keep the web app on **Only myself**.
 4. The web app currently allows embedding with `XFrameOptionsMode.ALLOWALL`.
 
-Smaller notes: search placeholders can clip on desktop, the dashboard success banner returns when Dashboard reloads, and monthly cash flow always uses the current calendar month while range completion uses the date filter.
+Smaller notes: monthly cash flow always uses the current calendar month while range completion uses the date filter. Current source widens module search fields so placeholders stay fully visible, and the dashboard no longer shows a success banner on every reload.
 
 ## Remaining work after v1
 
@@ -897,7 +905,7 @@ Optional follow-up, suitable for a later patch:
 - Preserve datetime on `created_at` and `updated_at` reads.
 - Optionally switch `XFrameOptionsMode` away from `ALLOWALL`.
 - Re-push `appsscript.json` if the deployed manifest timezone should match `Asia/Kuala_Lumpur`.
-- Polish search field width, banner dismiss, and drawer Refresh.
+- Polish drawer Refresh if a later mobile layout brings the drawer back.
 
 Journal attachments remain later work.
 
@@ -1002,7 +1010,13 @@ LifeOS v2.1.0 additionally requires assistant logging and repeated-prompt reuse:
 - A repeated prompt with unchanged LifeOS data reuses the stored result and skips Gemini.
 - Schema version is `3` so existing databases gain the `AI_LOGS` worksheet without rewriting other records.
 
-v2.1.0 is implemented in source. Current source also auto-syncs task deadlines to Calendar after a task save, and can propose Calendar event creates from the assistant after Confirm. The live pinned web app serves the latest source only after a versioned clasp deploy.
+v2.1.0 is implemented in source. Current source also auto-syncs task deadlines to Calendar after a task save, and can propose Calendar event creates from the assistant after Confirm.
+
+LifeOS v2.2.0 additionally requires the command-center dashboard:
+
+- The dashboard greets the owner, searches LifeOS records, and shows metric cards, donuts, and a schedule rail.
+- Open tasks and remaining habits can be checked off from the dashboard.
+- The live pinned web app serves the latest source only after a versioned clasp deploy.
 
 ---
 

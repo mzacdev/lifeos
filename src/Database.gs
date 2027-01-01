@@ -50,6 +50,9 @@ function initializeDatabase_() {
   if (!getSetting_(SETTINGS_KEYS.GMAIL_WEEKLY_REPORT)) {
     upsertSetting_(SETTINGS_KEYS.GMAIL_WEEKLY_REPORT, 'false');
   }
+  if (!getSetting_(SETTINGS_KEYS.DISPLAY_NAME)) {
+    upsertSetting_(SETTINGS_KEYS.DISPLAY_NAME, displayNameFromEmail_(getIdentity_().email));
+  }
 
   PropertiesService.getScriptProperties().setProperty(APP.PROP_SPREADSHEET_ID, spreadsheet.getId());
 

@@ -96,7 +96,10 @@ function loadDashboardData_(filters) {
           { label: 'Income', value: monthlyIncome },
           { label: 'Expenses', value: monthlyExpenses }
         ],
-        financeDaily: buildFinanceDaily_(expenses, month)
+        financeDaily: buildFinanceDaily_(expenses, month),
+        expenseCategories: buildExpenseBreakdown_(expenses.filter(function (entry) {
+          return monthKey_(entry.date) === month;
+        }))
       },
       upcomingDeadlines: upcoming,
       recentActivities: recent,
@@ -214,4 +217,72 @@ function buildRecentActivity_(tasks, expenses, journal) {
   return items.sort(function (a, b) {
     return String(b.date).localeCompare(String(a.date));
   });
+}
+
+function searchLifeOS(query) {
+  try {
+    assertAuthorized_();
+    ensureDatabaseReady_();
+    var needle = sanitizeText_(query, 80).toLowerCase();
+    if (needle.length < 2) {
+      return ok_('Type at least 2 characters to search.', { query: needle, results: [] });
+    }
+
+    var results = [];
+    readSheetObjects_(SHEETS.TASKS).forEach(function (task) {
+      var haystack = [task.title, task.description, task.priority, task.status].join(' ').toLowerCase();
+      if (haystack.indexOf(needle) !== -1) {
+        results.push({
+          type: 'Task',
+          view: 'tasks',
+          id: task.task_id,
+          title: task.title || 'Untitled task',
+          meta: (task.status || 'Pending') + (task.due_date ? ' · ' + formatDate_(task.due_date) : '')
+        });
+      }
+    });
+    readSheetObjects_(SHEETS.HABITS).forEach(function (habit) {
+      var haystack = [habit.name, habit.category, habit.description].join(' ').toLowerCase();
+      if (haystack.indexOf(needle) !== -1) {
+        results.push({
+          type: 'Habit',
+          view: 'habits',
+          id: habit.habit_id,
+          title: habit.name || 'Habit',
+          meta: habit.category || 'Personal'
+        });
+      }
+    });
+    readSheetObjects_(SHEETS.EXPENSES).forEach(function (entry) {
+      var haystack = [entry.description, entry.category, entry.type, entry.amount].join(' ').toLowerCase();
+      if (haystack.indexOf(needle) !== -1) {
+        results.push({
+          type: entry.type || 'Expense',
+          view: 'expenses',
+          id: entry.expense_id,
+          title: entry.description || entry.category || 'Transaction',
+          meta: (entry.category || 'Other') + ' · ' + APP.CURRENCY_SYMBOL + ' ' + toNumber_(entry.amount).toFixed(2)
+        });
+      }
+    });
+    readSheetObjects_(SHEETS.JOURNAL).forEach(function (entry) {
+      var haystack = [entry.title, entry.content, entry.mood].join(' ').toLowerCase();
+      if (haystack.indexOf(needle) !== -1) {
+        results.push({
+          type: 'Journal',
+          view: 'journal',
+          id: entry.journal_id,
+          title: entry.title || 'Journal entry',
+          meta: (entry.mood || 'Neutral') + (entry.date ? ' · ' + formatDate_(entry.date) : '')
+        });
+      }
+    });
+
+    return ok_('Search complete.', {
+      query: needle,
+      results: results.slice(0, 12)
+    });
+  } catch (error) {
+    return handleError_(error);
+  }
 }

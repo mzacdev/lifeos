@@ -17,7 +17,9 @@
     aiProposalId: '',
     aiRoot: null,
     aiMessages: [],
-    assistantDockOpen: false
+    assistantDockOpen: false,
+    session: null,
+    searchTimer: null
   };
 
   const MORE_VIEWS = ['journal', 'calendar', 'ai', 'settings'];
@@ -45,8 +47,11 @@
     balance: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19V9M10 19V5M16 19v-7M22 19H2"/></svg>',
     calendar: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4M16 3v4M3 10h18"/></svg>',
     spark: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 13.8 8.2 19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8L12 3Z"/></svg>',
-    inbox: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 13h4l2 3h4l2-3h4"/><path d="M4 13 6.5 5h11L20 13v6H4v-6Z"/></svg>'
+    inbox: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 13h4l2 3h4l2-3h4"/><path d="M4 13 6.5 5h11L20 13v6H4v-6Z"/></svg>',
+    flame: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3s3 3.2 3 6.2c0 1.7-1 2.8-1 2.8S16.8 11 17.5 13.2A5.5 5.5 0 0 1 12 21a5.5 5.5 0 0 1-5.5-7.8C8 10.2 12 8.4 12 3Z"/></svg>'
   };
+
+  const CATEGORY_COLORS = ['#A78BFA', '#6EE7B7', '#7dd3fc', '#fcd34d', '#fca5a5', '#c4b5fd', '#86efac', '#94a3b8'];
 
   document.addEventListener('DOMContentLoaded', () => {
     bindUi();
@@ -55,6 +60,9 @@
     restoreSessionCache();
     syncAssistantBot();
     loadGeminiStatus(document.getElementById('assistantDock'));
+    loadSessionInfo();
+    loadWorkspaceStatus();
+    syncTopbarOffset();
     bootstrap();
   });
 
@@ -76,6 +84,11 @@
       button.addEventListener('click', () => showView(button.dataset.openView));
     });
     document.getElementById('refreshInsightButton').addEventListener('click', () => loadDailyInsight(true));
+    bindHeaderUi();
+    document.getElementById('todayPriorities').addEventListener('click', onDashboardPriorityClick);
+    document.getElementById('habitProgress').addEventListener('click', onDashboardHabitClick);
+    document.getElementById('searchResults').addEventListener('click', onSearchResultClick);
+    document.getElementById('notifyPanel').addEventListener('click', onNotifyClick);
     bindTaskUi();
     bindHabitUi();
     bindExpenseUi();
@@ -96,6 +109,7 @@
         closeMoreSheet();
         closeConfirm();
         closeAssistantDock();
+        closeHeaderPanels();
       }
     });
     window.addEventListener('resize', () => {
@@ -103,9 +117,8 @@
         closeMobileSidebar();
         closeMoreSheet();
       }
-      if (state.view === 'dashboard') {
-        document.getElementById('pageTitle').textContent = isMobileNav() ? 'Home' : titles.dashboard[0];
-      }
+      if (state.view === 'dashboard') applyHeader('dashboard');
+      syncTopbarOffset();
       syncAssistantDockChrome();
       syncAiLogPanel();
     });
@@ -114,6 +127,227 @@
 
   function isMobileNav() {
     return window.matchMedia(MOBILE_NAV_QUERY).matches;
+  }
+
+  function klParts() {
+    const parts = new Intl.DateTimeFormat('en-GB', {
+      timeZone: 'Asia/Kuala_Lumpur',
+      weekday: 'long',
+      day: 'numeric',
+      month: 'long',
+      year: 'numeric',
+      hour: 'numeric',
+      hourCycle: 'h23'
+    }).formatToParts(new Date());
+    const read = (type) => (parts.find((part) => part.type === type) || {}).value || '';
+    return {
+      weekday: read('weekday'),
+      day: read('day'),
+      month: read('month'),
+      year: read('year'),
+      hour: Number(read('hour'))
+    };
+  }
+
+  function greetingForHour(hour) {
+    if (hour >= 5 && hour < 12) return 'Good morning';
+    if (hour >= 12 && hour < 17) return 'Good afternoon';
+    if (hour >= 17 && hour < 22) return 'Good evening';
+    return 'Good night';
+  }
+
+  function greetingNote(hour) {
+    if (hour >= 5 && hour < 12) return 'A fresh start. Make today count.';
+    if (hour >= 12 && hour < 17) return 'Keep the day moving.';
+    if (hour >= 17 && hour < 22) return 'Finish what is still open.';
+    return 'Rest well. Tomorrow can wait until morning.';
+  }
+
+  function applyHeader(view) {
+    const title = document.getElementById('pageTitle');
+    const subtitle = document.getElementById('pageSubtitle');
+    if (view === 'dashboard') {
+      const clock = klParts();
+      const name = (state.session && state.session.displayName) || '';
+      title.textContent = greetingForHour(clock.hour) + (name ? ', ' + name : '') + '.';
+      subtitle.textContent = clock.weekday + ', ' + clock.day + ' ' + clock.month + ' ' + clock.year + ' · ' + greetingNote(clock.hour);
+      syncTopbarOffset();
+      return;
+    }
+    title.textContent = isMobileNav() && view === 'expenses' ? 'Finance' : titles[view][0];
+    subtitle.textContent = titles[view][1];
+    syncTopbarOffset();
+  }
+
+  function applySession(session) {
+    state.session = session || {};
+    const name = state.session.displayName || '';
+    const avatar = document.getElementById('userAvatar');
+    if (avatar) avatar.textContent = (name || 'L').charAt(0).toUpperCase();
+    const input = document.getElementById('displayNameInput');
+    if (input && name) input.value = name;
+    if (state.view === 'dashboard') applyHeader('dashboard');
+  }
+
+  function loadSessionInfo() {
+    google.script.run
+      .withSuccessHandler((result) => {
+        if (result && result.success) applySession(result.data || {});
+      })
+      .withFailureHandler(() => {})
+      .getSessionInfo();
+  }
+
+  function loadWorkspaceStatus() {
+    google.script.run
+      .withSuccessHandler((result) => {
+        const data = result && result.success ? result.data || {} : {};
+        const ready = Boolean(data.calendar && data.calendar.available) || Boolean(data.drive && data.drive.available);
+        const label = ready ? 'Connected' : (result && result.message) || 'Needs attention';
+        document.querySelectorAll('.workspace-status-text').forEach((text) => {
+          text.textContent = label;
+        });
+        document.querySelectorAll('.workspace-status-dot').forEach((dot) => {
+          dot.classList.toggle('ready', ready);
+          dot.classList.toggle('warn', !ready);
+        });
+      })
+      .withFailureHandler(() => {
+        document.querySelectorAll('.workspace-status-text').forEach((text) => {
+          text.textContent = 'Unavailable';
+        });
+        document.querySelectorAll('.workspace-status-dot').forEach((dot) => {
+          dot.classList.remove('ready');
+          dot.classList.add('warn');
+        });
+      })
+      .getIntegrationStatus();
+  }
+
+  function bindHeaderUi() {
+    const search = document.getElementById('globalSearch');
+    search.addEventListener('input', () => {
+      clearTimeout(state.searchTimer);
+      state.searchTimer = setTimeout(() => runGlobalSearch(search.value), 220);
+    });
+    search.addEventListener('focus', () => {
+      if (search.value.trim().length >= 2) runGlobalSearch(search.value);
+    });
+    document.getElementById('notifyButton').addEventListener('click', (event) => {
+      event.stopPropagation();
+      toggleNotifyPanel();
+    });
+    document.addEventListener('click', (event) => {
+      if (!event.target.closest('.global-search')) closeSearchResults();
+      if (!event.target.closest('#notifyButton') && !event.target.closest('#notifyPanel')) closeNotifyPanel();
+    });
+  }
+
+  function closeHeaderPanels() {
+    closeSearchResults();
+    closeNotifyPanel();
+  }
+
+  function closeSearchResults() {
+    const results = document.getElementById('searchResults');
+    results.classList.add('hidden');
+    document.getElementById('globalSearch').setAttribute('aria-expanded', 'false');
+  }
+
+  function closeNotifyPanel() {
+    document.getElementById('notifyPanel').classList.add('hidden');
+    document.getElementById('notifyButton').setAttribute('aria-expanded', 'false');
+  }
+
+  function toggleNotifyPanel() {
+    const panel = document.getElementById('notifyPanel');
+    const open = panel.classList.contains('hidden');
+    closeSearchResults();
+    renderNotifications();
+    panel.classList.toggle('hidden', !open);
+    document.getElementById('notifyButton').setAttribute('aria-expanded', open ? 'true' : 'false');
+  }
+
+  function runGlobalSearch(query) {
+    const results = document.getElementById('searchResults');
+    const needle = String(query || '').trim();
+    if (needle.length < 2) {
+      closeSearchResults();
+      results.innerHTML = '';
+      return;
+    }
+    results.classList.remove('hidden');
+    document.getElementById('globalSearch').setAttribute('aria-expanded', 'true');
+    results.innerHTML = '<div class="muted" style="padding:10px 12px">Searching…</div>';
+    google.script.run
+      .withSuccessHandler((result) => {
+        const rows = (result && result.success && result.data && result.data.results) || [];
+        if (!rows.length) {
+          results.innerHTML = '<div class="muted" style="padding:10px 12px">No matches in tasks, habits, expenses, or journal.</div>';
+          return;
+        }
+        results.innerHTML = rows.map((row) => {
+          return '<button class="search-hit" type="button" data-view="' + escapeHtml(row.view) + '"><strong>' + escapeHtml(row.title) + '</strong><span>' + escapeHtml((row.type || '') + (row.meta ? ' · ' + row.meta : '')) + '</span></button>';
+        }).join('');
+      })
+      .withFailureHandler((error) => {
+        results.innerHTML = '<div class="muted" style="padding:10px 12px">' + escapeHtml(error.message || 'Search failed.') + '</div>';
+      })
+      .searchLifeOS(needle);
+  }
+
+  function onSearchResultClick(event) {
+    const button = event.target.closest('.search-hit');
+    if (!button) return;
+    closeSearchResults();
+    document.getElementById('globalSearch').value = '';
+    showView(button.dataset.view);
+  }
+
+  function collectNotifications() {
+    const items = [];
+    const tasks = (state.dashboard && state.dashboard.tasks) || state.tasks || [];
+    tasks.filter((task) => task.overdue && task.status !== 'Completed').slice(0, 4).forEach((task) => {
+      items.push({ view: 'tasks', title: task.title || 'Overdue task', meta: 'Overdue · ' + (task.due_date || '') });
+    });
+    const habits = ((state.habits && state.habits.habits) || (state.dashboard && state.dashboard.habits && state.dashboard.habits.habits) || []).filter((habit) => habit.is_active !== false && !habit.completedToday);
+    habits.slice(0, 4).forEach((habit) => {
+      items.push({ view: 'habits', title: habit.name || 'Habit', meta: 'Still open today' });
+    });
+    const events = (state.calendar && (state.calendar.todayEvents || state.calendar.upcomingEvents)) || [];
+    events.slice(0, 3).forEach((event) => {
+      items.push({ view: 'calendar', title: event.title || 'Calendar event', meta: (event.start_time || 'All day') + ' today' });
+    });
+    return items;
+  }
+
+  function renderNotifications() {
+    const items = collectNotifications();
+    const count = document.getElementById('notifyCount');
+    const panel = document.getElementById('notifyPanel');
+    if (count) {
+      count.textContent = String(items.length);
+      count.classList.toggle('hidden', items.length === 0);
+    }
+    if (!panel) return;
+    panel.innerHTML = items.length
+      ? items.map((item) => '<button class="notify-item" type="button" data-view="' + escapeHtml(item.view) + '"><strong>' + escapeHtml(item.title) + '</strong><span>' + escapeHtml(item.meta) + '</span></button>').join('')
+      : '<div class="muted" style="padding:10px 12px">No overdue tasks, open habits, or events right now.</div>';
+  }
+
+  function onNotifyClick(event) {
+    const button = event.target.closest('.notify-item');
+    if (!button) return;
+    closeNotifyPanel();
+    showView(button.dataset.view);
+  }
+
+  function saveDisplayName(event) {
+    event.preventDefault();
+    const name = document.getElementById('displayNameInput').value;
+    runServer('saveDisplayName', [name], (result) => {
+      applySession(Object.assign({}, state.session || {}, { displayName: (result.data && result.data.displayName) || name }));
+    }, 'Display name saved.');
   }
 
   function bindMobileNav() {
@@ -421,9 +655,8 @@
   }
 
   function bootstrap() {
-    if (isMobileNav()) {
-      document.getElementById('pageTitle').textContent = 'Home';
-    }
+    applyHeader('dashboard');
+    document.body.classList.add('view-dashboard');
     renderDashboardSkeletons();
     loadDashboard();
   }
@@ -456,7 +689,8 @@
         renderHabitWeekHeat(cached.habits);
       }
       if (cached.calendar) {
-        renderEventList('todayCalendarList', cached.calendar.todayEvents || [], 'No events today.');
+        state.calendar = cached.calendar;
+        renderDashboardSchedule(cached.calendar);
       }
       if (cached.insight && cached.insightDate === todayInput()) {
         state.insight = cached.insight;
@@ -490,15 +724,16 @@
     document.querySelectorAll('.view').forEach((section) => {
       section.classList.toggle('active', section.id === 'view-' + view);
     });
-    document.getElementById('pageTitle').textContent = isMobileNav() && view === 'dashboard'
-      ? 'Home'
-      : isMobileNav() && view === 'expenses'
-        ? 'Finance'
-        : titles[view][0];
-    document.getElementById('pageSubtitle').textContent = titles[view][1];
+    applyHeader(view);
+    closeHeaderPanels();
+    const search = document.getElementById('globalSearch');
+    if (search) search.value = '';
     closeMobileSidebar();
     closeMoreSheet();
+    hideBanner();
+    syncTopbarOffset();
     document.body.classList.toggle('view-ai', view === 'ai');
+    document.body.classList.toggle('view-dashboard', view === 'dashboard');
     syncAssistantBot();
     syncAiLogPanel();
     if (view === 'ai') renderAiChat();
@@ -563,7 +798,7 @@
         renderDashboard(result.data);
         saveSessionCache({ dashboard: result.data });
         applyDashboardExtras(result.data);
-        showBanner('Google database connected.', 'success');
+        hideBanner();
         document.body.setAttribute('aria-busy', 'false');
       })
       .withFailureHandler((error) => {
@@ -597,8 +832,9 @@
   function renderDashboardSkeletons() {
     if (state.dashboard) return;
     document.getElementById('dailyOverview').innerHTML = skeletonCards(4);
-    ['todayPriorities', 'habitProgress', 'habitWeekHeat', 'upcomingList', 'activityList', 'todayCalendarList', 'taskPulse', 'financeChart', 'financeTrend'].forEach((id) => {
-      document.getElementById(id).innerHTML = skeletonLines();
+    ['todayPriorities', 'habitProgress', 'habitWeekHeat', 'upcomingList', 'activityList', 'todayCalendarList', 'taskPulse', 'financeChart'].forEach((id) => {
+      const target = document.getElementById(id);
+      if (target) target.innerHTML = skeletonLines();
     });
     document.getElementById('financialOverview').innerHTML = skeletonLines();
     if (!state.insight) {
@@ -616,16 +852,22 @@
     const stats = data.stats || {};
     const range = data.range || {};
     const tasks = Array.isArray(data.tasks) ? data.tasks : [];
-    const openNow = tasks.filter((task) => task.status !== 'Completed').length;
     document.getElementById('dashboardRangeLabel').textContent = (range.startDate && range.endDate)
-      ? 'Range views use ' + range.startDate + ' to ' + range.endDate + '. Today, cash flow, and deadlines stay current.'
-      : 'Range views use the selected dates. Today, cash flow, and deadlines stay current.';
+      ? range.startDate + ' to ' + range.endDate
+      : 'This month';
+
+    const completedNow = tasks.filter((task) => task.status === 'Completed').length;
+    const taskTotal = tasks.length;
+    const taskPercent = taskTotal ? Math.round((completedNow / taskTotal) * 100) : 0;
+    const habits = ((data.habits && data.habits.habits) || []).filter((habit) => habit.is_active !== false);
+    const habitsDone = habits.filter((habit) => habit.completedToday).length;
+    const habitPercent = habits.length ? Math.round((habitsDone / habits.length) * 100) : 0;
 
     document.getElementById('dailyOverview').innerHTML = [
-      commandMetric('Open tasks', String(openNow), openNow === 1 ? 'Open task remaining' : 'Open tasks remaining', openNow ? '' : 'success'),
-      commandMetric('Habits today', habitTodayLabel(data.habits), 'From today\'s habit logs', 'success'),
-      commandMetric("Today's spend", money(stats.todayExpenses), 'Expenses recorded today', 'danger'),
-      commandMetric('Month balance', money(stats.monthlyBalance), 'Income minus expenses this month', (Number(stats.monthlyBalance) || 0) >= 0 ? 'success' : 'danger')
+      metricCard('Tasks', completedNow + ' / ' + (taskTotal || 0), taskPercent + '% completed', taskPercent, '', ICONS.tasks),
+      metricCard('Habits', habits.length ? habitsDone + ' / ' + habits.length : '0 / 0', habitPercent + '% today', habitPercent, 'success', ICONS.flame),
+      metricCard("Spent Today", money(stats.todayExpenses), 'Recorded today', null, 'danger', ICONS.wallet),
+      metricCard('Month Balance', money(stats.monthlyBalance), 'This calendar month', null, (Number(stats.monthlyBalance) || 0) >= 0 ? 'success' : 'danger', ICONS.balance)
     ].join('');
 
     renderTaskPulse('taskPulse', tasks, stats, range);
@@ -634,15 +876,17 @@
       income: stats.monthlyIncome,
       expenses: stats.monthlyExpenses,
       todayExpenses: stats.todayExpenses
-    });
-    renderChart('financeChart', data.charts && data.charts.finance, true);
-    renderTrendChart('financeTrend', data.charts && data.charts.financeDaily);
+    }, data.charts && data.charts.expenseCategories);
     renderDeadlineTimeline(data.upcomingDeadlines || []);
     renderActivityFeed(data.recentActivities || []);
+    renderNotifications();
   }
 
-  function commandMetric(label, value, detail, tone) {
-    return '<div class="command-metric' + (tone ? ' ' + tone : '') + '"><span>' + escapeHtml(label) + '</span><strong>' + escapeHtml(String(value)) + '</strong><small>' + escapeHtml(detail || '') + '</small></div>';
+  function metricCard(label, value, detail, percent, tone, icon) {
+    const bar = percent === null || percent === undefined
+      ? ''
+      : '<div class="progress-track"><div class="progress-fill' + (tone === 'success' ? ' success' : '') + '" style="width:' + Math.max(0, Math.min(100, percent)) + '%"></div></div>';
+    return '<article class="metric-card' + (tone ? ' ' + tone : '') + '"><div class="metric-icon">' + icon + '</div><div><span>' + escapeHtml(label) + '</span><strong>' + escapeHtml(String(value)) + '</strong>' + bar + '<small>' + escapeHtml(detail || '') + '</small></div></article>';
   }
 
   function habitTodayLabel(habitsData) {
@@ -677,20 +921,32 @@
     const today = todayInput();
     const open = tasks.filter((task) => task.status !== 'Completed');
     const ranked = open.slice().sort((a, b) => priorityScore(b, today) - priorityScore(a, today) || String(a.due_date || '9999-99-99').localeCompare(String(b.due_date || '9999-99-99')));
-    const top = ranked.slice(0, 6);
-    renderList('todayPriorities', top, (task) => {
-      const reason = task.overdue ? 'Overdue' : task.due_date === today ? 'Due today' : task.priority === 'High' ? 'High priority' : task.status;
-      return '<div class="priority-item' + (task.overdue ? ' overdue' : '') + '"><div><div class="item-title">' + escapeHtml(task.title || 'Untitled') + '</div><div class="muted">' + escapeHtml(task.due_date || 'No deadline') + '</div></div><div class="item-meta"><span class="badge ' + escapeHtml(String(task.priority || 'Medium').toLowerCase()) + '">' + escapeHtml(task.priority || 'Medium') + '</span><span class="badge' + (task.overdue ? ' overdue' : '') + '">' + escapeHtml(reason) + '</span></div></div>';
+    const top = ranked.slice(0, 5);
+    const doneToday = tasks.filter((task) => task.status === 'Completed' && String(task.updated_at || '').slice(0, 10) === today).slice(0, 2);
+    const rows = top.concat(doneToday);
+    renderList('todayPriorities', rows, (task) => {
+      const done = task.status === 'Completed';
+      const when = done ? 'Done' : task.overdue ? 'Overdue' : task.due_date === today ? 'Today' : (task.due_date || 'No date');
+      const rail = done ? 'low' : task.overdue ? 'overdue' : String(task.priority || 'Medium').toLowerCase();
+      return '<div class="priority-row' + (done ? ' done' : '') + '" data-id="' + escapeHtml(task.task_id) + '">' +
+        '<button class="priority-check' + (done ? ' done' : '') + '" data-complete="' + escapeHtml(task.task_id) + '" type="button" aria-label="' + (done ? 'Completed' : 'Mark complete') + '"' + (done ? ' disabled' : '') + '>' + (done ? '✓' : '') + '</button>' +
+        '<i class="priority-rail ' + escapeHtml(rail) + '" aria-hidden="true"></i>' +
+        '<div><div class="item-title">' + escapeHtml(task.title || 'Untitled') + '</div><div class="muted">' + escapeHtml(task.status || 'Pending') + '</div></div>' +
+        '<div class="item-meta"><span class="badge ' + escapeHtml(String(task.priority || 'Medium').toLowerCase()) + '">' + escapeHtml(task.priority || 'Medium') + '</span><span class="priority-when">' + escapeHtml(when) + '</span></div>' +
+      '</div>';
     }, 'No open priorities.', 'Create a task to start filling today\'s list.');
     if (state.dashboard) {
       renderTaskPulse('taskPulse', tasks, state.dashboard.stats || {}, state.dashboard.range || {});
-      const openNow = open.length;
-      const strip = document.getElementById('dailyOverview');
-      if (strip && strip.querySelector('.command-metric')) {
-        const first = strip.querySelector('.command-metric strong');
-        if (first) first.textContent = String(openNow);
-      }
     }
+    renderNotifications();
+  }
+
+  function onDashboardPriorityClick(event) {
+    const button = event.target.closest('[data-complete]');
+    if (!button || button.disabled) return;
+    runServer('completeTask', [button.dataset.complete], () => {
+      loadDashboard(true);
+    }, 'Task marked as completed.');
   }
 
   function priorityScore(task, today) {
@@ -742,16 +998,22 @@
     }
     const done = active.filter((habit) => habit.completedToday).length;
     const percent = Math.round((done / active.length) * 100);
+    const streak = active.reduce((max, habit) => Math.max(max, Number(habit.streak) || 0), 0);
     document.getElementById('habitProgress').innerHTML =
-      '<div class="progress-block">' +
-        '<div class="progress-meta"><strong>' + escapeHtml(done + ' of ' + active.length) + '</strong><span class="muted">done today</span></div>' +
-        '<div class="progress-track"><div class="progress-fill success" style="width:' + percent + '%"></div></div>' +
-      '</div>' +
-      active.slice(0, 5).map((habit) => {
-        return '<div class="habit-progress-item"><div><div class="item-title">' + escapeHtml(habit.name) + '</div><div class="muted">' + escapeHtml(habit.category || 'Personal') + ' · ' + escapeHtml(String(habit.streak || 0)) + ' streak</div></div><span class="badge' + (habit.completedToday ? ' low' : '') + '">' + escapeHtml(habit.completedToday ? 'Done' : 'Open') + '</span></div>';
-      }).join('');
-    const metric = document.querySelector('#dailyOverview .command-metric:nth-child(2) strong');
-    if (metric) metric.textContent = done + ' of ' + active.length;
+      active.filter((habit) => !habit.completedToday).slice(0, 3).map((habit) => {
+        return '<div class="habit-progress-item" data-id="' + escapeHtml(habit.habit_id) + '"><div><div class="item-title">' + escapeHtml(habit.name) + '</div><div class="muted">' + escapeHtml(habit.category || 'Personal') + ' · ' + escapeHtml(String(habit.streak || 0)) + ' streak</div></div><button class="check-button" data-habit-today="' + escapeHtml(habit.habit_id) + '" type="button" aria-label="Check in ' + escapeHtml(habit.name) + '"></button></div>';
+      }).join('') || '<p class="muted">All active habits are done today.</p>';
+    document.getElementById('habitProgress').dataset.streak = String(streak);
+    document.getElementById('habitProgress').dataset.percent = String(percent);
+    renderNotifications();
+  }
+
+  function onDashboardHabitClick(event) {
+    const button = event.target.closest('[data-habit-today]');
+    if (!button) return;
+    runServer('toggleHabitLog', [{ habit_id: button.dataset.habitToday, log_date: todayInput() }], () => {
+      loadDashboard(true);
+    });
   }
 
   function renderHabitWeekHeat(data) {
@@ -763,12 +1025,18 @@
       return;
     }
     const today = todayInput();
-    const header = '<div class="habit-heat-row"><span class="heat-label">This week</span>' + dates.map((date) => '<span class="heat-label">' + escapeHtml(weekdayShort(date)) + '</span>').join('') + '</div>';
-    target.innerHTML = header + weekly.map((row) => {
-      return '<div class="habit-heat-row"><strong>' + escapeHtml(row.name) + '</strong>' + row.days.map((day) => {
-        return '<span class="heat-cell' + (day.completed ? ' done' : '') + (day.date === today ? ' today' : '') + '" title="' + escapeHtml(row.name + ' · ' + day.date) + '"></span>';
-      }).join('') + '</div>';
-    }).join('');
+    const dayStates = dates.map((date, index) => {
+      const due = weekly.length;
+      const done = weekly.filter((row) => row.days[index] && row.days[index].completed).length;
+      return { date: date, done: due > 0 && done === due, partial: done > 0 };
+    });
+    const elapsed = dayStates.filter((day) => day.date <= today);
+    const weekDone = elapsed.filter((day) => day.done).length;
+    const weekPercent = elapsed.length ? Math.round((weekDone / elapsed.length) * 100) : 0;
+    const streak = Number(document.getElementById('habitProgress').dataset.streak || 0);
+    target.innerHTML = dayStates.map((day) => {
+      return '<div class="habit-day' + (day.done ? ' done' : '') + (day.date === today ? ' today' : '') + '"><span>' + escapeHtml(weekdayShort(day.date)) + '</span><i>' + (day.done ? '✓' : '') + '</i></div>';
+    }).join('') + '<div class="habit-meta-row" style="grid-column:1 / -1"><span>🔥 ' + escapeHtml(String(streak)) + ' day streak</span><span>' + escapeHtml(String(weekPercent)) + '% this week</span></div>';
   }
 
   function loadDailyInsight(force) {
@@ -818,8 +1086,10 @@
         if (!result || !result.success) {
           target.innerHTML = emptyState('Calendar unavailable', (result && result.message) || 'Calendar is unavailable.');
         } else {
-          renderEventList('todayCalendarList', result.data.todayEvents || [], 'No events today.');
+          state.calendar = result.data || {};
+          renderDashboardSchedule(result.data || {});
           saveSessionCache({ calendar: result.data || {} });
+          renderNotifications();
         }
         if (done) done();
       })
@@ -896,6 +1166,21 @@
         ? '<button type="button" data-status="' + escapeHtml(status) + '">' + inner + '</button>'
         : '<span>' + inner + '</span>';
     };
+    const overdue = (tasks || []).filter((task) => task.overdue && task.status !== 'Completed').length;
+    if (elementId === 'taskPulse') {
+      target.innerHTML = renderDonut(
+        [
+          { label: 'Completed', value: counts.completed, color: '#6EE7B7' },
+          { label: 'Pending', value: counts.pending + counts.inProgress, color: '#4b5160' },
+          { label: 'Overdue', value: overdue, color: '#f87171' }
+        ],
+        String(completion) + '%',
+        'Done'
+      ) + (range && range.startDate
+        ? '<p class="range-note">In selected range: ' + escapeHtml(String(rangeCompleted)) + ' of ' + escapeHtml(String(rangeTotal)) + ' tasks complete (' + escapeHtml(String(rangeRate)) + '%).</p>'
+        : '');
+      return;
+    }
     target.innerHTML =
       '<div class="progress-block">' +
         '<div class="progress-meta"><strong>' + escapeHtml(String(completion)) + '%</strong><span class="muted">' + escapeHtml(counts.completed + ' of ' + counts.total + ' tasks complete') + '</span></div>' +
@@ -911,20 +1196,77 @@
           legendItem('Pending', 'Pending', counts.pending, 'pending') +
         '</div>' +
         (range && range.startDate
-          ? '<p class="range-note">Selected range: ' + escapeHtml(String(rangeCompleted)) + ' of ' + escapeHtml(String(rangeTotal)) + ' tasks complete (' + escapeHtml(String(rangeRate)) + '%).</p>'
+          ? '<p class="range-note">In selected range: ' + escapeHtml(String(rangeCompleted)) + ' of ' + escapeHtml(String(rangeTotal)) + ' tasks complete (' + escapeHtml(String(rangeRate)) + '%).</p>'
           : '') +
       '</div>';
   }
 
-  function renderCashflow(elementId, summary) {
+  function renderDonut(segments, centerValue, centerLabel) {
+    const items = (segments || []).filter((item) => Number(item.value) > 0);
+    const total = items.reduce((sum, item) => sum + (Number(item.value) || 0), 0);
+    let cursor = 0;
+    const stops = total
+      ? items.map((item) => {
+          const start = cursor;
+          cursor += (Number(item.value) / total) * 100;
+          return item.color + ' ' + start + '% ' + cursor + '%';
+        }).join(', ')
+      : '#4b5160 0 100%';
+    const legendSource = (segments || []);
+    return '<div class="donut-layout"><div class="donut" style="background:conic-gradient(' + stops + ')"><div class="donut-hole"><strong>' + escapeHtml(centerValue) + '</strong><span>' + escapeHtml(centerLabel) + '</span></div></div><div class="donut-legend">' +
+      legendSource.map((item) => '<span><span><i style="background:' + item.color + '"></i>' + escapeHtml(item.label) + '</span><strong>' + escapeHtml(String(item.display || item.value)) + '</strong></span>').join('') +
+    '</div></div>';
+  }
+
+  function renderCashflow(elementId, summary, categories) {
     const target = document.getElementById(elementId);
     if (!target) return;
     const balance = Number(summary && summary.balance) || 0;
-    target.innerHTML =
-      '<div class="cashflow-primary' + (balance >= 0 ? ' success' : ' danger') + '"><span>Month balance</span><strong>' + escapeHtml(money(balance)) + '</strong></div>' +
-      '<div class="cashflow-item"><span>Income</span><strong class="amount-income">' + escapeHtml(money(summary && summary.income)) + '</strong></div>' +
-      '<div class="cashflow-item"><span>Expenses</span><strong class="amount-expense">' + escapeHtml(money(summary && summary.expenses)) + '</strong></div>' +
-      '<div class="cashflow-item"><span>Today</span><strong>' + escapeHtml(money(summary && summary.todayExpenses)) + '</strong></div>';
+    if (elementId !== 'financialOverview') {
+      target.innerHTML =
+        '<div class="cashflow-primary' + (balance >= 0 ? ' success' : ' danger') + '"><span>Month balance</span><strong>' + escapeHtml(money(balance)) + '</strong></div>' +
+        '<div class="cashflow-item"><span>Income</span><strong class="amount-income">' + escapeHtml(money(summary && summary.income)) + '</strong></div>' +
+        '<div class="cashflow-item"><span>Expenses</span><strong class="amount-expense">' + escapeHtml(money(summary && summary.expenses)) + '</strong></div>' +
+        '<div class="cashflow-item"><span>Today</span><strong>' + escapeHtml(money(summary && summary.todayExpenses)) + '</strong></div>';
+      return;
+    }
+    const rows = (categories || []).filter((item) => Number(item.value) > 0);
+    const monthLabel = document.getElementById('financeMonthLabel');
+    if (monthLabel) {
+      monthLabel.textContent = new Date().toLocaleString('en-GB', { month: 'short', year: 'numeric', timeZone: 'Asia/Kuala_Lumpur' });
+    }
+    const chart = document.getElementById('financeChart');
+    if (!rows.length) {
+      target.innerHTML = renderDonut(
+        [{ label: 'No spend yet', value: 1, color: '#4b5160', display: money(0) }],
+        money(balance),
+        'Balance'
+      );
+      if (chart) {
+        chart.innerHTML =
+          '<div class="cashflow-totals">' +
+            '<div><span>Income</span><strong class="amount-income">' + escapeHtml(money(summary && summary.income)) + '</strong></div>' +
+            '<div><span>Expenses</span><strong class="amount-expense">' + escapeHtml(money(summary && summary.expenses)) + '</strong></div>' +
+            '<div><span>Balance</span><strong>' + escapeHtml(money(balance)) + '</strong></div>' +
+          '</div>';
+      }
+      return;
+    }
+    const total = rows.reduce((sum, item) => sum + Number(item.value), 0);
+    target.innerHTML = renderDonut(rows.map((item, index) => ({
+      label: item.label,
+      value: item.value,
+      color: CATEGORY_COLORS[index % CATEGORY_COLORS.length],
+      display: Math.round((Number(item.value) / total) * 100) + '%'
+    })), money(balance), 'Balance');
+    if (chart) {
+      chart.innerHTML =
+        '<div class="cashflow-totals">' +
+          '<div><span>Income</span><strong class="amount-income">' + escapeHtml(money(summary && summary.income)) + '</strong></div>' +
+          '<div><span>Expenses</span><strong class="amount-expense">' + escapeHtml(money(summary && summary.expenses)) + '</strong></div>' +
+          '<div><span>Balance</span><strong>' + escapeHtml(money(balance)) + '</strong></div>' +
+        '</div>';
+    }
   }
 
   function renderTrendChart(elementId, rows) {
@@ -952,16 +1294,54 @@
     }).join('');
   }
 
+  function renderDashboardSchedule(data) {
+    const target = document.getElementById('todayCalendarList');
+    if (!target) return;
+    const today = todayInput();
+    const tomorrowDate = shiftClientDate(today, 1);
+    const events = ((data && (data.upcomingEvents || data.events || data.todayEvents)) || []).filter((event) => {
+      const end = event.end_date || event.date;
+      return event.date <= tomorrowDate && end >= today;
+    });
+    if (!events.length) {
+      target.innerHTML = emptyState('No events today or tomorrow.', 'Events from Google Calendar will appear here.');
+      return;
+    }
+    const groups = [
+      { label: 'Today · ' + formatLongDate(today), rows: events.filter((event) => event.date === today || (event.date <= today && (event.end_date || event.date) >= today)) },
+      { label: 'Tomorrow · ' + formatLongDate(tomorrowDate), rows: events.filter((event) => event.date === tomorrowDate || (event.date <= tomorrowDate && (event.end_date || event.date) >= tomorrowDate && event.date !== today && !((event.date <= today) && (event.end_date || event.date) >= today))) }
+    ];
+    target.innerHTML = groups.map((group) => {
+      if (!group.rows.length) return '';
+      return '<div class="schedule-group">' + escapeHtml(group.label) + '</div>' + group.rows.map((event) => {
+        const when = event.all_day ? 'All day' : (event.start_time || '');
+        return '<article class="timeline-item event-item"><div class="timeline-when">' + escapeHtml(when) + '</div><div class="timeline-rail"><i></i></div><div class="timeline-body"><div class="item-title">' + escapeHtml(event.title || 'Untitled event') + '</div></div></article>';
+      }).join('');
+    }).join('') || emptyState('No events today or tomorrow.', 'Events from Google Calendar will appear here.');
+  }
+
+  function shiftClientDate(iso, days) {
+    const parts = String(iso).split('-').map(Number);
+    const date = new Date(parts[0], parts[1] - 1, parts[2] + days);
+    return toInputDate(date);
+  }
+
+  function formatLongDate(iso) {
+    const parts = String(iso || '').split('-').map(Number);
+    if (parts.length < 3) return iso || '';
+    return new Date(parts[0], parts[1] - 1, parts[2]).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+  }
+
   function renderDeadlineTimeline(rows) {
     const target = document.getElementById('upcomingList');
     if (!rows || !rows.length) {
-      target.innerHTML = emptyState('No upcoming deadlines.', 'Add a due date to a task to see it here.');
+      target.innerHTML = '';
       return;
     }
     const today = todayInput();
-    target.innerHTML = rows.map((item) => {
+    target.innerHTML = '<div class="schedule-group">Open deadlines</div>' + rows.map((item) => {
       const overdue = item.due_date && item.due_date < today && item.status !== 'Completed';
-      const when = item.due_date === today ? 'Today' : (item.due_date || '');
+      const when = overdue ? 'Overdue' : item.due_date === today ? 'Today' : (item.due_date || '');
       return '<div class="timeline-item' + (overdue ? ' overdue' : '') + '">' +
         '<div class="timeline-when">' + escapeHtml(when) + '</div>' +
         '<div class="timeline-rail"><i></i></div>' +
@@ -977,13 +1357,22 @@
       return;
     }
     target.innerHTML = rows.map((item) => {
-      const when = String(item.date || '').slice(0, 10) || 'Recent';
+      const when = formatActivityWhen(item.date);
       return '<div class="activity-item">' +
         '<div class="activity-when">' + escapeHtml(when) + '</div>' +
         '<div class="activity-rail"><i></i></div>' +
         '<div class="activity-body"><div class="item-title">' + escapeHtml(item.title || '') + '</div><div class="muted">' + escapeHtml((item.type || '') + (item.meta ? ' · ' + item.meta : '')) + '</div></div>' +
       '</div>';
     }).join('');
+  }
+
+  function formatActivityWhen(value) {
+    const text = String(value || '');
+    const date = text.slice(0, 10);
+    const time = text.length >= 16 ? text.slice(11, 16) : '';
+    if (date === todayInput()) return time ? 'Today, ' + time : 'Today';
+    if (date === shiftClientDate(todayInput(), -1)) return time ? 'Yesterday, ' + time : 'Yesterday';
+    return date || 'Recent';
   }
 
   function weekdayShort(iso) {
@@ -1630,6 +2019,7 @@
   }
 
   function bindSettingsUi() {
+    document.getElementById('displayNameForm').addEventListener('submit', saveDisplayName);
     document.getElementById('backupNowButton').addEventListener('click', () => confirmBackupNow());
     document.getElementById('exportReportButton').addEventListener('click', () => confirmExportReport());
     document.getElementById('sendSummaryButton').addEventListener('click', () => confirmSendMail('summary'));
@@ -1677,7 +2067,9 @@
   }
 
   function renderCalendar(data) {
-    document.getElementById('calendarStatus').textContent = (data.calendarName || 'Default calendar') + ' · ' + data.startDate + ' to ' + data.endDate;
+    const startDate = data.startDate || document.getElementById('calendarStart').value;
+    const endDate = data.endDate || document.getElementById('calendarEnd').value;
+    document.getElementById('calendarStatus').textContent = (data.calendarName || 'Default calendar') + ' · ' + startDate + ' to ' + endDate;
     const events = data.events || [];
     const todayEvents = events.filter((event) => event.date === data.today || (event.date <= data.today && event.end_date >= data.today));
     const upcoming = events.filter((event) => todayEvents.indexOf(event) === -1);
@@ -1834,6 +2226,10 @@
     document.getElementById('authorizationNote').textContent = auth.required
       ? 'Re-authorize LifeOS after the new Google permissions, then refresh this page.'
       : 'Google permissions look current for this deployment.';
+    const nameInput = document.getElementById('displayNameInput');
+    if (nameInput && state.session && state.session.displayName) {
+      nameInput.value = state.session.displayName;
+    }
 
     if (drive.error) {
       document.getElementById('backupMeta').textContent = drive.error;
@@ -2514,12 +2910,24 @@
   }
 
   function money(value) {
-    return 'RM ' + (Number(value) || 0).toFixed(2);
+    return 'RM ' + (Number(value) || 0).toLocaleString('en-MY', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   }
 
   function setLoading(isLoading) {
     document.getElementById('loading').classList.toggle('hidden', !isLoading);
     document.body.setAttribute('aria-busy', isLoading ? 'true' : 'false');
+  }
+
+  function hideBanner() {
+    const banner = document.getElementById('banner');
+    banner.classList.add('hidden');
+    clearTimeout(showBanner.timer);
+  }
+
+  function syncTopbarOffset() {
+    const topbar = document.querySelector('.topbar');
+    if (!topbar) return;
+    document.documentElement.style.setProperty('--topbar-height', topbar.offsetHeight + 'px');
   }
 
   function showBanner(message, type) {
